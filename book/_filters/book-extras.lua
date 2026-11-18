@@ -1,6 +1,8 @@
 --[[
 book-extras.lua: boxes appended to the end of every HTML page of the book.
 
+  - "Related in other books" (growth experiment E9): pages listed in
+    related-books.lua, at most three links each, plain URLs.
   - "Cite this section" (growth experiment E7): APA and BibTeX for the book,
     with the chapter title and URL. Every page except the references page.
   - "Use this book with your AI assistant" (growth experiment E3): every page,
@@ -142,12 +144,39 @@ local function cite_box(path, title)
   })
 end
 
+local RELATED = dofile(pandoc.path.join({
+  pandoc.path.directory(PANDOC_SCRIPT_FILE), "related-books.lua",
+}))
+
+local function related_box(path)
+  local links = RELATED[path]
+  if links == nil or #links == 0 then
+    return nil
+  end
+  local items = {}
+  for i = 1, math.min(#links, 3) do
+    local l = links[i]
+    table.insert(items, '<li><a href="' .. html_escape(l.url) .. '">' .. html_escape(l.title)
+      .. '</a> <span class="book-extras-book">(' .. html_escape(l.book) .. ')</span></li>')
+  end
+  return table.concat({
+    '<div class="book-extras-box book-extras-related" role="note" aria-label="Related in other books">',
+    '<p class="book-extras-title">Related in other books</p>',
+    '<ul>', table.concat(items), '</ul>',
+    '</div>',
+  })
+end
+
 function Pandoc(doc)
   if not quarto.doc.is_format("html:js") then
     return nil
   end
   local path = page_path()
   local parts = {}
+  local related = related_box(path)
+  if related then
+    table.insert(parts, related)
+  end
   if path ~= "references.qmd" then
     table.insert(parts, cite_box(path, chapter_title(doc) or BOOK_TITLE))
   end
