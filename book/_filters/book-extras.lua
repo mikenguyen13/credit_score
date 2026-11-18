@@ -1,6 +1,8 @@
 --[[
 book-extras.lua: boxes appended to the end of every HTML page of the book.
 
+  - "Cite this section" (growth experiment E7): APA and BibTeX for the book,
+    with the chapter title and URL. Every page except the references page.
   - "Use this book with your AI assistant" (growth experiment E3): every page,
     home page included.
 
@@ -39,11 +41,118 @@ local function ai_box()
   })
 end
 
+-- Citation of the book, from sources.yml in research-methods-mcp
+-- (key Nguyen2026Credit). The APA book title follows the server's `cite`
+-- output (sentence case); no DOI or publisher yet.
+local SITE_URL = "https://mikenguyen13.github.io/credit_score/"
+local BOOK_TITLE = "Credit Scoring: Theory, Methods, and Practice"
+local BOOK_SUBTITLE = "An Executable Handbook for Practitioners and Academics"
+local BOOK_TITLE_APA = "Credit scoring: Theory, methods, and practice"
+local AUTHOR_APA = "Nguyen, M."
+local AUTHOR_BIB = "Nguyen, Mike"
+local YEAR = "2026"
+local BIB_KEY = "Nguyen2026Credit"
+
+local function html_escape(s)
+  return (s:gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;"):gsub('"', "&quot;"))
+end
+
+local function bib_escape(s)
+  return (s:gsub("([&%%#_])", "\\%1"))
+end
+
+-- Path of the page relative to the project, with forward slashes,
+-- e.g. "chapters/07-logistic-scorecard.qmd".
+local function page_path()
+  local input = (quarto.doc.input_file or ""):gsub("\\", "/")
+  local root = ((quarto.project and quarto.project.directory) or ""):gsub("\\", "/")
+  if root ~= "" and input:sub(1, #root):lower() == root:lower() then
+    input = input:sub(#root + 2)
+  end
+  return input
+end
+
+local function page_url(path)
+  if path == "index.qmd" then
+    return SITE_URL
+  end
+  return SITE_URL .. path:gsub("%.qmd$", ".html")
+end
+
+-- Chapter title without its number: Quarto books wrap it in a
+-- .chapter-title span inside the title metadata.
+local function chapter_title(doc)
+  local title = doc.meta.title
+  if title == nil then
+    return nil
+  end
+  local found = nil
+  pandoc.walk_inline(pandoc.Span(title), {
+    Span = function(s)
+      if found == nil and s.classes:includes("chapter-title") then
+        found = pandoc.utils.stringify(s)
+      end
+    end,
+  })
+  found = found or pandoc.utils.stringify(title)
+  -- Appendix titles arrive as "Appendix A — Title".
+  return (found:gsub("^Appendix %w+ — ", ""))
+end
+
+local function cite_box(path, title)
+  local url = page_url(path)
+  local apa, bib
+  if path == "index.qmd" then
+    apa = AUTHOR_APA .. " (" .. YEAR .. "). <em>" .. BOOK_TITLE_APA .. "</em>. "
+      .. '<a href="' .. url .. '">' .. url .. "</a>"
+    bib = table.concat({
+      "@book{" .. BIB_KEY .. ",",
+      "  author   = {" .. AUTHOR_BIB .. "},",
+      "  title    = {" .. BOOK_TITLE .. "},",
+      "  subtitle = {" .. BOOK_SUBTITLE .. "},",
+      "  year     = {" .. YEAR .. "},",
+      "  url      = {" .. url .. "}",
+      "}",
+    }, "\n")
+  else
+    local stem = path:match("([^/]+)%.qmd$") or path
+    local key = BIB_KEY .. "-" .. (stem:match("^([%w]+)%-") or stem)
+    apa = AUTHOR_APA .. " (" .. YEAR .. "). " .. html_escape(title) .. ". In <em>"
+      .. BOOK_TITLE_APA .. "</em>. " .. '<a href="' .. url .. '">' .. url .. "</a>"
+    bib = table.concat({
+      "@inbook{" .. key .. ",",
+      "  author   = {" .. AUTHOR_BIB .. "},",
+      "  title    = {" .. BOOK_TITLE .. "},",
+      "  subtitle = {" .. BOOK_SUBTITLE .. "},",
+      "  chapter  = {" .. bib_escape(title) .. "},",
+      "  year     = {" .. YEAR .. "},",
+      "  url      = {" .. url .. "}",
+      "}",
+    }, "\n")
+  end
+  return table.concat({
+    '<div class="book-extras-box book-extras-cite" role="note" aria-label="Cite this section">',
+    '<p class="book-extras-title">Cite this section</p>',
+    '<p class="book-extras-apa">', apa, '</p>',
+    '<details><summary>BibTeX</summary>',
+    '<pre class="book-extras-bibtex">', html_escape(bib), '</pre>',
+    '<button type="button" class="book-extras-copy" aria-label="Copy the BibTeX entry">Copy</button>',
+    '</details>',
+    '</div>',
+  })
+end
+
 function Pandoc(doc)
   if not quarto.doc.is_format("html:js") then
     return nil
   end
-  local html = '<div class="book-extras">' .. ai_box() .. '</div>'
+  local path = page_path()
+  local parts = {}
+  if path ~= "references.qmd" then
+    table.insert(parts, cite_box(path, chapter_title(doc) or BOOK_TITLE))
+  end
+  table.insert(parts, ai_box())
+  local html = '<div class="book-extras">' .. table.concat(parts) .. '</div>'
   doc.blocks:insert(pandoc.RawBlock("html", html))
   return doc
 end
