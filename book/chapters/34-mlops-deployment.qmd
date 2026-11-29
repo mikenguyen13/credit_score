@@ -123,6 +123,10 @@ Three types of shift follow.
 
 Only the first two can be diagnosed by monitoring features and labels separately. Concept drift requires outcome data, which arrives with a lag dictated by the performance window (90 days for early-stage delinquency, 12 months or more for a Basel default definition).
 
+The taxonomy is clean on paper and treacherous on a dashboard, because concept drift can present as covariate shift for the entire length of the performance window. @severino2026bankruptcy give a documented field instance. When U.S. states raised personal bankruptcy exemptions between 1999 and 2005, low-income homeowners responded by drawing on credit lines they already held: card utilization rose by 0.008 per percentage point of added protection (0.016 in their border-county sample) and the number of open cards rose, with a precisely estimated zero effect on entry into the card market. Delinquency measured one and two years later did not move, and neither did new bankruptcies, foreclosures, or accounts in collection.
+
+Utilization and trade count are standard scorecard features, so read that as a monitoring event rather than an economics result. The feature distribution moved and the risk those features proxy did not move with it, which means $P(Y \mid X)$ changed: a scorecard fit before the reform marks these borrowers down, and the realized bad rate vindicates the borrowers rather than the model. On the feature side it is indistinguishable from ordinary covariate shift, and no amount of PSI resolution helps, because the cause is a state law that appears nowhere in the feature vector. Only the outcome data separates the two cases, and it arrives a year late. This is the mechanism behind the score-drift-without-AUC-drift pattern derived in @sec-ch34-drift-auc, and the practical reason a PSI alarm is a prompt to investigate rather than a diagnosis: part of the investigation has to reach outside the data pipeline, into the legal and macro environment the portfolio sits in.
+
 ### Monitoring as hypothesis testing
 
 Every drift detector is a hypothesis test. Fix a statistic $T$ measurable on a production window $W_t$:
@@ -159,7 +163,7 @@ PSI differs from $G^2$ only by the symmetrization $\hat\pi_j - \pi_j$ on the fro
 
 A reviewer of the drift literature will find dozens of proposed test statistics. Most reduce to one of three families: likelihood-ratio on a discretization (PSI, $G^2$, Hellinger), empirical-CDF-based (KS, Cramer-von Mises, Anderson-Darling), and integral-probability metrics (Wasserstein, MMD, total variation). For one-dimensional, score-distribution monitoring at moderate sample sizes, the three families are statistically nearly indistinguishable under Gaussian alternatives. The preference for PSI in credit is historical (Siddiqi-style scorecards have used it for two decades) and pragmatic (it decomposes additively across bins, producing a bin-level attribution that is easy to present to a business audience). The preference for KS in statistical software is also pragmatic (no binning). In production, running both and requiring agreement before alerting is the straightforward solution.
 
-### The relationship between score drift and AUC drift
+### The relationship between score drift and AUC drift {#sec-ch34-drift-auc}
 
 A score distribution can drift materially without the AUC changing, and vice versa. Let the score CDFs for positives and negatives be $F_+$ and $F_-$. The AUC is $P(S_+ > S_-) = 1 - \int F_+(s)\, dF_-(s)$. A rigid shift of both $F_+$ and $F_-$ by the same amount leaves the AUC unchanged but generates a large PSI. Conversely, a reshuffling that moves a single class while leaving the marginal $S$ distribution intact leaves PSI at zero but moves AUC. The implication is that PSI and AUC are two-dimensional coordinates in the drift space, not substitutes. A monitor that tracks only one is blind to half the failure modes.
 
@@ -1122,6 +1126,7 @@ Concrete lessons from the past three years of Vietnamese deployments. One, budge
 
 - Training-serving skew is the single largest operational risk in a credit-scoring production system, and it is eliminated by making preprocessing and inference a single versioned artifact.
 - Drift detection is a hypothesis-testing problem. PSI, CSI, KS, Page-Hinkley, and Wasserstein each answer a different question, and a production monitor uses all of them in combination, not in isolation.
+- No feature-side monitor can distinguish covariate shift from concept drift, because the cause of the drift is often a legal or macro change that is not in the feature vector at all [@severino2026bankruptcy]. That diagnosis waits on outcome data, and the monitoring plan has to say what the model does in the meantime.
 - ONNX plus a signed container is the current best default for serving. It gives numerical parity with the training stack, cross-language portability, and an auditable artifact.
 - Release strategy is a regulatory artifact. Shadow traffic and champion-challenger campaigns are not only engineering patterns, they are how SR 11-7 "effective challenge" and EU AI Act post-market monitoring get operationalized.
 - A model without a monitoring plan, a rollback procedure, and a documented incident history is not in compliance with SR 11-7, OCC 2011-12, PRA SS1/23, or the EU AI Act. The documentation pack is the deliverable; the code is the means.
