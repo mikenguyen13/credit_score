@@ -11586,6 +11586,8 @@ For standard credit underwriting (binary default within a fixed observation wind
 
 A final topic at the frontier of credit. Privacy-preserving cross-institution model training is moving from research into early deployment. Federated gradient boosting (FedGBM, SecureBoost) distributes histogram aggregation across institutions with cryptographic protocols (homomorphic encryption, secret sharing) so that no single party sees another's raw data. @sec-ch18 on open banking and @sec-ch34 on deployment cover the detail. The short version: federated boosting is slow, its regulatory acceptance under SR 11-7 is unresolved, and its primary use case is cross-bank fraud detection rather than cross-bank underwriting. For a single-institution credit model, federated learning is not relevant.
 
+The 2026 literature has moved the emphasis from the cryptography to the statistics, and specifically to the two problems that survive federation: class imbalance and client heterogeneity. @wang2026ecsvtabnet replace the boosted ensemble with an attention-based tabular network under a vertical split, where the participating institutions hold different *features* for the same borrowers rather than different borrowers, and add an example-dependent cost-sensitive loss so the federated objective is denominated in money rather than in errors. @wang2026fedmoe keep a horizontal split and route each client to a subset of shared experts, which is a direct attack on the non-IID problem that makes a single federated scorecard fit every participant badly. Both are worth reading for their loss functions rather than their protocols. The cost construction underneath the first is separable from the federated wrapper and is developed on its own in @sec-ch15-ecs, where it turns out to be a statement about decision thresholds more than about training.
+
 ---
 
 ## Historical perspective and open questions
@@ -12858,7 +12860,7 @@ $$
 p(x) < \frac{r(x)}{r(x) + \ell(x)} \equiv \tau(x).
 $$ 
 
-The threshold is applicant-specific. For a high-LGD loan (unsecured, large), $\ell(x)$ is large and $\tau(x)$ is small; only very-low-PD applicants are approved. For a high-revenue loan (secured, high-margin), $\tau(x)$ is larger; more applicants are approved. Cost-sensitive learning with a uniform threshold across the portfolio is a blunt instrument; applicant-specific thresholds from [@eq-loan-threshold] are the principled generalization. Verbraken's Expected Maximum Profit measure [@verbraken2014novel] is the portfolio aggregate of [@eq-loan-threshold].
+The threshold is applicant-specific. For a high-LGD loan (unsecured, large), $\ell(x)$ is large and $\tau(x)$ is small; only very-low-PD applicants are approved. For a high-revenue loan (secured, high-margin), $\tau(x)$ is larger; more applicants are approved. Cost-sensitive learning with a uniform threshold across the portfolio is a blunt instrument; applicant-specific thresholds from [@eq-loan-threshold] are the principled generalization. Verbraken's Expected Maximum Profit measure [@verbraken2014novel] is the portfolio aggregate of [@eq-loan-threshold]. Whether the applicant-specific costs should also enter the fitting stage, and not only the decision rule, is a separate question with a precise answer; it is taken up in @sec-ch15-ecs.
 
 ### Empirical Bayes and hierarchical priors
 
@@ -13132,6 +13134,153 @@ For logistic regression, the prior correction has an especially simple form. If 
 
 The corrected probabilities have the right mean and the same AUC as the raw balanced fit. The Brier score of the corrected predictions matches the reference model. For logistic regression, correcting the intercept and directly recovering base-rate probabilities are the same operation.
 
+## Example-dependent costs 
+
+Every cost calculation so far in this chapter has used one cost pair $(C_{01}, C_{10})$ for the entire portfolio. That is a portfolio-average fiction. A \$500 unsecured instalment loan and a \$40{,}000 auto loan do not carry the same write-off, and a 6% margin product and a 22% margin product do not carry the same forgone revenue. Equation [@eq-loan-threshold] already acknowledged this by making the Bayes threshold applicant-specific, but it stopped at the decision rule. The question this section answers is whether the costs should also enter the *fitting* stage, and what breaks when the two are combined carelessly.
+
+The construction is called example-dependent cost-sensitive (ECS) learning [@zadrozny2003cost; @bahnsen2014example]. It has returned to prominence in the privacy-constrained multi-institution setting: @wang2026ecsvtabnet embed an ECS loss inside a vertical federated TabNet so that the collaborative model optimizes financial loss rather than classification error, and @wang2026fedmoe pursue the same objective for imbalanced and heterogeneous federated credit data through a mixture-of-experts architecture. The federated machinery is treated in @sec-ch12 and @sec-ch18. The cost construction underneath it is separable from the federated wrapper and is what matters for a single-institution scorecard.
+
+### Setup
+
+Extend the notation of @sec-ch15-cost. For applicant $i$ with features $x_i$, let
+
+- $r(x_i) = r_i > 0$ be the expected revenue if the loan is approved and repaid, and
+- $\ell(x_i) = \ell_i > 0$ be the expected loss if the loan is approved and defaults, so $\ell_i = \mathrm{LGD}_i \cdot \mathrm{EAD}_i$ in the Basel decomposition of @sec-ch35.
+
+Keeping the book's convention that predicting $1$ means *decline*, the cost matrix of [@eq-costmat] becomes example-dependent:
+
+$$
+C(x) = \begin{pmatrix} 0 & r(x) \\ \ell(x) & 0 \end{pmatrix},
+\qquad C_{01}(x) = r(x), \quad C_{10}(x) = \ell(x).
+$$ 
+
+The scalar case of @sec-ch15-cost is the special case $r(x) \equiv C_{01}$, $\ell(x) \equiv C_{10}$.
+
+### Assumptions
+
+**(E1) Ex ante measurability.** $r(x)$ and $\ell(x)$ are functions of information available at the decision point. In practice $\mathrm{EAD}$ is the requested limit and $\mathrm{LGD}$ comes from a separate recovery model fit on defaulted accounts. Both are estimates, and E1 requires only that they be computable before the decision, not that they be correct. The consequences of their being wrong are the subject of the failure case below.
+
+**(E2) Decision invariance.** $r(x)$ and $\ell(x)$ do not depend on the decision itself. This is violated by risk-based pricing and by limit assignment: if the approved limit is a function of the score, then $\mathrm{EAD}$, and therefore $\ell$, moves with the model output. The decision problem is then a joint pricing-and-approval problem, not a classification problem, and the rule below is no longer optimal.
+
+**(E3) Cost observability on the through-the-door population.** $r$ and $\ell$ are estimable for declined applicants, not only for booked accounts. Recovery models are fit on defaults, and defaults are observed only among accepted applicants. The selection problem is the one treated in @sec-ch10, and ECS weights inherit it, because the weights are built from $\ell$.
+
+### Cost-proportionate weighting
+
+Define the weight of a training observation as the cost incurred if that observation is misclassified:
+
+$$
+w_i \;=\; C_{y_i,\,1-y_i}(x_i) \;=\; \begin{cases} \ell_i & y_i = 1, \\[2pt] r_i & y_i = 0. \end{cases}
+$$ 
+
+For any decision rule $h: \mathcal{X} \to \{0,1\}$, the expected cost is a weighted error rate:
+
+$$
+\mathbb{E}\bigl[C_{Y,h(X)}(X)\bigr]
+= \mathbb{E}\bigl[w \cdot \mathbb{1}\{h(X) \neq Y\}\bigr]
+= \mathbb{E}[w] \cdot \tilde{\mathbb{E}}\bigl[\mathbb{1}\{h(X) \neq Y\}\bigr],
+$$ 
+
+where $\tilde{P}(x,y) \propto w(x,y) P(x,y)$ is the cost-tilted distribution. The first equality holds because the correct-prediction costs are zero, so the only contributions come from errors and each error contributes exactly $w$. The second is the definition of the tilted measure. Expression [@eq-ecs-reduction] is the cost-proportionate weighting reduction of @zadrozny2003cost: minimizing expected cost on $P$ is minimizing error rate on $\tilde{P}$, so any learner that accepts observation weights can be made cost-sensitive without touching its internals.
+
+### The tilted posterior
+
+Fitting on $\tilde P$ estimates the tilted posterior, not $p$. Writing $\tilde p(x) = \tilde P(Y=1 \mid X=x)$ and applying Bayes' rule to $\tilde P(x,y) \propto w(x,y)P(x,y)$,
+
+$$
+\tilde p(x) = \frac{\ell(x)\, p(x)}{\ell(x)\, p(x) + r(x)\,\bigl(1 - p(x)\bigr)}.
+$$ 
+
+In log-odds form the tilt is a pointwise offset:
+
+$$
+\operatorname{logit} \tilde p(x) = \operatorname{logit} p(x) + \log \frac{\ell(x)}{r(x)}.
+$$ 
+
+Compare [@eq-ecs-logodds] with [@eq-spw-logodds]. Under `scale_pos_weight` the offset is the constant $\log w$ and can be undone by a single intercept shift. Under example-dependent weights the offset is a *function of $x$*, so no intercept correction and no monotone recalibration curve can undo it. Recalibration has to be applied pointwise, by inverting [@eq-ecs-tilted]:
+
+$$
+p(x) = \frac{r(x)\, \tilde p(x)}{r(x)\, \tilde p(x) + \ell(x)\,\bigl(1 - \tilde p(x)\bigr)}.
+$$ 
+
+Equation [@eq-ecs-inverse] is the example-dependent analogue of the prior correction [@eq-prior-correction-half], with the cost ratio $\ell(x)/r(x)$ in place of the prior odds. It is the formula to apply before an ECS-trained model's output is used as a PD anywhere in IFRS 9 staging, ECL, or IRB capital (@sec-ch35), because those uses require probabilities on the true scale.
+
+### Instance-dependent Elkan theorem
+
+Thresholding the tilted posterior at one half is exactly the applicant-specific Bayes rule of [@eq-loan-threshold]. From [@eq-ecs-tilted],
+
+$$
+\tilde p(x) > \tfrac{1}{2}
+\iff \ell(x)\, p(x) > r(x)\,\bigl(1-p(x)\bigr)
+\iff p(x) > \frac{r(x)}{r(x) + \ell(x)} = \tau(x).
+$$ 
+
+This is Elkan's theorem with the constant threshold replaced by a function. It has an immediate and slightly deflating corollary.
+
+**Corollary (ECS training is redundant under correct specification).** If the model class contains $p$ and the fit is consistent, then training on $\tilde P$ and cutting at $0.5$ has the same population limit as training on $P$ and cutting at $\tau(x)$. The weights change nothing that the threshold has not already changed.
+
+The corollary marks out exactly where ECS training can pay. It pays only when the model cannot represent $p$: under misspecification, capacity constraints, regularization, or early stopping, the fitted model is an approximation, and the weights decide *where* the approximation error is placed. Cost-tilted fitting spends the model's limited capacity in the high-exposure region, which is where errors are expensive. That is a claim about approximation, not about identification, and it therefore has to be established empirically rather than assumed. The simulation below does that.
+
+### The double-counting trap
+
+The most common implementation error is to apply both the weights and the applicant-specific threshold. The consequence is not a small miscalibration; it is a squared cost ratio. Thresholding the tilted posterior at $\tau(x)$ rather than at $0.5$ gives, in odds form with $u = p/(1-p)$,
+
+$$
+\tilde p(x) < \tau(x)
+\iff \frac{\ell}{r}\,u < \frac{r}{\ell}
+\iff p(x) < \frac{r(x)^2}{r(x)^2 + \ell(x)^2}.
+$$ 
+
+The effective threshold is the Elkan threshold computed from the *squared* cost ratio. At a typical retail ratio $\ell/r = 10$, the intended cut-off $\tau = 1/11 \approx 0.091$ collapses to $1/101 \approx 0.0099$, a rule nine times tighter that declines a large share of profitable applicants. This is worth stating as a rule: **weights or threshold, never both.** Either fit on $P$ and cut at $\tau(x)$, or fit on $\tilde P$ and cut at $0.5$. Equation [@eq-ecs-elkan] guarantees those two are the same decision; [@eq-ecs-double] shows the hybrid is not.
+
+### Intuition
+
+A weight in [@eq-ecs-weight] says how many dollars are at stake if this row is called wrong, and the likelihood is a sum over rows. Multiplying a row's contribution by its dollar stake is the same as telling the optimizer that a \$40{,}000 auto default counts as eighty \$500 instalment defaults. The optimizer responds by fitting the large-exposure region more carefully and the small-exposure region less carefully. When the model is flexible enough to fit everything, the reallocation is pointless, which is the corollary. When the model is a scorecard with sixteen coefficients and the true relationship is not linear in the log-odds, the reallocation is a genuine choice about which mistakes to make, and it should be made in dollars rather than in counts. What the weighting cannot do is change the decision boundary given a correct probability: that job belongs to $\tau(x)$, and asking both to do it produces [@eq-ecs-double].
+
+### Simulation
+
+The design isolates the mechanism. Default risk is generated with an interaction term so that the linear scorecard the book teaches is *misspecified*, which is the only regime where the corollary allows ECS training to help. Exposure, LGD, and margin are heterogeneous and correlated with different features, so $\tau(x)$ varies across applicants for two distinct reasons. We compare five configurations on the same fitted models, evaluate in dollars per applicant rather than in accuracy, and repeat the whole comparison on a drifted deployment population.
+
+The cost-proportionate weights are heavy-tailed, because exposure is lognormal. Before fitting anything it is worth checking the effective sample size $\mathrm{ESS} = (\sum_i w_i)^2 / \sum_i w_i^2$, which reports how many equally weighted observations the weighted sample is worth. A weighting scheme that drives ESS down to a small fraction of $n$ has quietly thrown away most of the data.
+
+The five configurations are the two decision rules applied to the two fitted models, plus the double-counting hybrid of [@eq-ecs-double]. Realized cost is the dollars actually incurred: an approved applicant who defaults costs $\ell_i$, a declined applicant who would have repaid costs $r_i$, and the other two cells cost nothing.
+
+Four results come out of this design, and only one of them is the result the ECS literature advertises.
+
+*Configurations C and D produce identical decisions.* Not similar, identical: the approve vectors agree on every applicant and the realized costs agree to floating point. This is [@eq-ecs-elkan] holding numerically, and it is the check to run first in any ECS implementation. If C and D disagree, the weights and the inverse map are inconsistent with each other.
+
+*Most of the available saving comes from the threshold, not from the weights.* Moving from the portfolio-average threshold (A) to the applicant-specific threshold (B) cuts realized cost by roughly 3%. Adding cost-proportionate training on top of that (C) buys a further fraction of a percent. For a linear scorecard on this DGP, [@eq-loan-threshold] is where the money is, and it requires no change to the fitting code at all. Reporting an ECS result without the B column is how the method gets oversold.
+
+*The weighted model is not a PD model.* Configuration C has visibly worse AUC and roughly double the Brier score of the plain fit, and a calibration slope well below one, because its output is $\tilde p$ and not $p$. Applying [@eq-ecs-inverse] restores both: configuration D has nearly the discrimination and nearly the Brier score of the plain model while making the same decisions as C. An institution that reports C's output as a PD to its IFRS 9 engine is reporting a cost-tilted quantity as a probability.
+
+*Under drift the weighting is a liability.* On the shifted population the plain model with instance thresholds (B) is clearly cheaper than the cost-weighted fit, by roughly 5% in this run, and both are worse than they were in-sample. The reason is visible in the diagnostics: the tilted fit has spent its capacity on the high-exposure region of the *training* covariate distribution, and drift moves mass away from where that capacity was spent. Worse, the monitoring is weaker precisely where the damage is larger. Score PSI over the same shift clears the conventional 0.25 action threshold for the plain model but sits just below it for the tilted one, so a monitoring pack keyed to PSI raises the alarm on the model that held up and stays silent on the model that did not. Where an ECS fit is deployed, PSI should be computed on the corrected score of [@eq-ecs-inverse], not on the raw tilted output.
+
+*The hybrid is a catastrophe, and a quiet one.* Configuration E raises realized cost by roughly 60% over the portfolio-average baseline and declines about six applicants in ten, all while showing exactly the same AUC and KS as configuration C, because ranking is invariant to the threshold. Discrimination metrics cannot see this error. Only the dollar column and the approval rate can. It is a concrete argument for putting realized cost and approval rate in the standard model-validation pack alongside Gini and KS.
+
+### Failure case: the costs are wrong
+
+E1 requires only that $r$ and $\ell$ be computable ex ante, not correct. LGD in particular comes from a recovery model fit on a small defaulted sample and is noisy. The following adds mean-zero noise to LGD and lets the noisy estimate drive both the training weights and the thresholds, which is what happens in production.
+
+Cost noise degrades the threshold rule (B) substantially, because the noise enters each applicant's cut-off directly and one applicant's error is not offset by another's. It degrades the weighted fit (C) very little, because the weights enter through a sum over forty thousand observations and mean-zero noise largely averages out. The ordering does not merely narrow, it inverts: at the largest noise level here, B is more expensive than the portfolio-average baseline (A) that it was introduced to beat, while C retains nearly all of its advantage. This is the honest case for ECS *training*: not that it minimizes cost better when the costs are known, since [@eq-ecs-elkan] says it cannot, but that it degrades more gracefully when the costs are estimated. Portfolios whose LGD models are thin, which is most emerging-market consumer books, should weigh that robustness against the calibration and drift costs documented above.
+
+### Replication
+
+@wang2026ecsvtabnet evaluate on institutional lending data under a vertical federated split that cannot be redistributed, and no public dataset in @sec-app-C carries per-applicant exposure and recovery fields alongside outcomes. The headline result is therefore not replicated here. The simulation above tests the mechanism the paper relies on rather than reproducing its numbers.
+
+### Practical guidance
+
+Every mainstream learner takes the weights of [@eq-ecs-weight] directly: `sample_weight` in scikit-learn's `fit`, `weight` in the XGBoost `DMatrix`, `sample_weight` in LightGBM, and `w` in CatBoost's `Pool`. The `costcla` package implements example-dependent trees and the Bahnsen cost-sensitive logistic regression if the loss itself, rather than a weighted surrogate, is wanted. Marginal compute cost is zero.
+
+Use ECS training when the model class is genuinely constrained (a regulated scorecard with a fixed coefficient count), when exposure varies over more than an order of magnitude, and when the LGD and EAD inputs are noisy. Use the plain fit with $\tau(x)$ when the model is flexible, when the exposure distribution is tight, when the cost inputs are reliable, or when the same model output has to serve IFRS 9 and IRB reporting, since that use requires $p$ and not $\tilde p$. Both paths need realized cost and approval rate in the monitoring pack; neither is visible to Gini.
+
+### Pitfalls
+
+1. **Double counting.** Weights and $\tau(x)$ together give [@eq-ecs-double]. Assert that configurations C and D agree exactly before deployment.
+2. **Reporting $\tilde p$ as a PD.** Basel and IFRS 9 need probabilities on the true scale. Apply [@eq-ecs-inverse] pointwise; a single intercept shift or a monotone recalibration curve will not do it, because the offset in [@eq-ecs-logodds] depends on $x$.
+3. **Effective sample size collapse.** Lognormal exposures produce lognormal weights. Report ESS with every ECS fit, and winsorize the weight distribution if ESS drops below roughly half of $n$.
+4. **Weights built from a selected sample.** $\ell$ is estimated on observed defaults, which exist only among accepted applicants. The ECS weights therefore inherit the selection bias of @sec-ch10, and correcting the scorecard for reject inference while leaving the weights uncorrected treats one symptom of one problem.
+5. **Endogenous exposure.** If the approved limit responds to the score, E2 fails and the fixed-cost formulation is the wrong model of the decision.
+6. **Fairness.** $\ell(x) = \mathrm{LGD}(x)\,\mathrm{EAD}(x)$ is a function of the applicant, and exposure correlates with income and therefore with protected characteristics. Cost-tilted training moves model capacity toward large-exposure applicants by construction, which can widen performance gaps across groups even when the scorecard uses no protected attribute. Run the group-level diagnostics of @sec-ch24 on both the plain and the tilted fit and compare, rather than validating only the deployed one.
+
 ## Benchmark on German credit
 
 Small datasets are where SMOTE is often claimed to help. We repeat the benchmark on the German credit dataset (1000 rows, 30% default rate). The base rate is not very imbalanced, but the absolute minority count is only 300.
@@ -13208,6 +13357,8 @@ Operational defaults that have held up on Vietnamese consumer portfolios. Fit th
 - SMOTE interpolates in feature space and distorts both the marginal and conditional distributions. The distortion requires a prior correction for any probability-dependent downstream use.
 - For credit scoring on realistic datasets, SMOTE rarely beats a properly tuned boosting model with `scale_pos_weight` and a cost-minimizing threshold. This is the consensus of the @lessmann2015benchmarking, @brown2012experimental, and @marques2013analysis benchmarks.
 - If resampling is used, always apply the prior correction of [@eq-prior-correction] before any probability-dependent calculation (pricing, IFRS 9 ECL, Basel PD).
+- Costs in credit are example-dependent, not portfolio-constant. Fitting on cost-proportionate weights and cutting at $0.5$ is *exactly* the same decision as fitting plainly and cutting at $\tau(x) = r(x)/(r(x)+\ell(x))$ [@eq-ecs-elkan]. Doing both squares the cost ratio and over-declines badly [@eq-ecs-double].
+- An ECS-weighted model outputs a cost-tilted quantity, not a PD. The correction back to the true scale is pointwise [@eq-ecs-inverse], because the log-odds offset depends on $x$; no intercept shift will do it.
 
 ## Further reading
 
@@ -13221,6 +13372,8 @@ Operational defaults that have held up on Vietnamese consumer portfolios. Fit th
 - @niculescu2005predicting for calibration of boosted trees and SVMs.
 - @batista2004study and @krawczyk2016learning for broader comparative studies.
 - @lemaitre2017imbalanced for the `imbalanced-learn` package reference.
+- @zadrozny2003cost for the cost-proportionate weighting reduction and @bahnsen2014example for example-dependent cost-sensitive logistic regression in credit scoring.
+- @wang2026ecsvtabnet and @wang2026fedmoe for example-dependent costs and class imbalance inside federated credit models.
 
 
 ================================================================================
@@ -15143,6 +15296,14 @@ Three features change the shadow banking calculus when the intermediary is a Big
 
 The consequence is that shadow banking under BigTech is not a simple arbitrage of capital rules. It is a structural change in the information environment, with regulatory implications that @philippon2016fintech identifies but does not fully resolve.
 
+### Migration inside the regulated perimeter
+
+The arbitrage stories above all cross the bank/nonbank boundary, which invites the conclusion that the fix is to extend the perimeter. @ruan2026sizebased show the same mechanism operating entirely inside it. After the cross-selling scandal, the Federal Reserve barred Wells Fargo from growing past \$1.95 trillion in total assets from February 2018. The other three of the Big Four grew 30 to 50 percent over the same window; Wells Fargo did not. Had it grown with the sector, it would have held roughly \$389 billion more in deposits by early 2022, about 2.2 percent of aggregate U.S. bank deposits, a gap that on its own would rank as the tenth largest bank holding company by deposits.
+
+The interesting part is where that business went and what happened to it. A constrained bank sheds its least valuable funding first, so Wells Fargo gave up uninsured business deposits and protected insured retail ones. Banks with branch overlap in Wells Fargo ZIP codes as of February 2018 absorbed the difference: their uninsured deposits grew faster than at more distant banks, and they simultaneously paid *lower* rates, a price-and-quantity pattern that identifies a demand shift toward them rather than any improvement in their own investment opportunities. A falsification test that pretends one of the other large banks was capped produces nothing. Then the reversal. From the start of monetary tightening in March 2022, the same proximate banks saw the larger uninsured outflows, and during the SVB and First Republic failures they had the more negative cumulative stock returns.
+
+The sign is easy to misread. The receiving banks were not penalized by the regulation; they were handed a windfall, and the windfall was made of the most run-prone liability on a bank balance sheet. Regulation that binds one large intermediary does not delete the activity, it relocates it to whoever faces the looser constraint, and the activity carries its risk with it. That the destination here was other chartered banks rather than shadow banks makes the point sharper for this chapter: a BigTech lending book that migrates to bank partners under a capital rule, or to a different jurisdiction under a data rule, is the same phenomenon, and the system-level risk question is not answered by checking that every participant is licensed.
+
 ## Platform feedback loops, data monopolies, and antitrust 
 
 BigTech credit is an instance of a more general phenomenon studied in the digital economics literature [@goldfarb2019digital, @begenau2018bigdata, @farboodi2023data, @jones2020nonrivalry]. A platform with a proprietary data asset enjoys increasing returns: more data improves the score, a better score expands the lending pool, a larger lending pool generates more data. Competitors cannot replicate the data asset without matching the platform's primary business, which is the commerce or payment activity that generates the data in the first place.
@@ -15374,6 +15535,7 @@ A Vietnamese BigTech scorecard should be built with five constraints front of mi
 - The Bayesian model averaging formulation makes "platform dominates bureau" precise: it happens when the conditional mutual information $I(Y; X^B \mid X^P)$ is small.
 - In the data-versus-collateral Stackelberg game, BigTech rationally picks up the bank-rejected pool in low-collateral segments, matching the empirical patterns in China.
 - Shadow banking under BigTech is different from @buchak2018fintech's mortgage story: the arbitrage is not only over capital rules but over data and enforcement technologies that banks cannot match.
+- Migration is not a bank-versus-nonbank phenomenon. A binding constraint on one large intermediary relocates the activity to whoever faces the looser one, chartered or not, and the risk travels with it [@ruan2026sizebased]. Confirming that every participant is licensed does not answer the system-level question.
 - Data monopolies in credit are stable because data is nonrival and feedback loops amplify small advantages [@parlour2022when, @goldfarb2019digital, @jones2020nonrivalry].
 - Regulatory treatment is converging: SR 11-7 for U.S. bank partners, ECOA/FCRA for consumer adverse action, GDPR Article 22 and the EU AI Act for EU-touching flows, plus jurisdiction-specific rules in China.
 
@@ -15383,6 +15545,7 @@ A Vietnamese BigTech scorecard should be built with five constraints front of mi
 - @bis2020data for the data-versus-collateral framing.
 - @frost2019bigtech for the BigTech-finance overview.
 - @buchak2018fintech for shadow banking and regulatory arbitrage.
+- @ruan2026sizebased for regulatory arbitrage that never leaves the chartered banking system: the Wells Fargo asset cap, the uninsured deposits it pushed to nearby smaller banks, and the fragility that surfaced in 2023.
 - @philippon2016fintech for the long-run cost-of-intermediation view.
 - @hau2021fintech for fintech credit and firm growth.
 - @cornelli2023fintech for cross-country BigTech lending dynamics.
@@ -19853,9 +20016,23 @@ Small and statistically indistinguishable from zero supports parallel trends in 
 
 The line sits near zero in the pre-window and drops after the policy kicks in. Visual event-study evidence in support of parallel trends is, in practice, the DiD assumption that regulators and credit committees actually look at.
 
+### A field design worth copying: border counties and placebo outcomes 
+
+The simulation above is the textbook case: one policy, one date, two clean arms. Real credit policy is messier, and the best applied designs buy back identification with structure rather than with assumptions. @severino2026bankruptcy is a useful template. They study U.S. personal bankruptcy exemptions, the dollar amount of a household's assets (mostly home equity, through the homestead exemption) that unsecured creditors cannot seize in a Chapter 7 filing. Between 1999 and 2005, 26 states changed their exemption 37 times, with a mean change of roughly \$40,000 against an average protection level near \$73,000. The outcome is individual debt balances from the New York Fed Consumer Credit Panel / Equifax. Three features of the design transfer directly to credit policy work.
+
+**Continuous treatment intensity.** Instead of a binary $G_i T_t$ indicator, the regression is $\log(\text{Debt}_{izt}) = \alpha_i + \alpha_t + \alpha_z + \beta_P \log(\text{Protection}_{st}) + \Gamma X_{zt} + \varepsilon_{izt}$, with individual, year-quarter, and ZIP fixed effects and errors clustered at the state level, which is the level at which the policy varies [@bertrand2004howmuch]. The coefficient is an elasticity, so a \$5,000 inflation adjustment and a \$50,000 reform contribute in proportion instead of being pooled into one "treated" bucket. When a lender's policy variable is itself continuous, a limit-increase percentage, a pricing floor, a cutoff shift in points, this specification wastes far less variation than the binary one.
+
+**Border-county pairs.** The second specification replaces the year-quarter effect $\alpha_t$ with a county-pair-by-year-quarter effect $\alpha_{pt}$ and keeps only counties adjacent to a state line [@dube2010minimum]. Identification then comes from comparing two neighboring counties in the same quarter that differ only in which side of the border they sit on, which absorbs any time-varying local shock that a pair shares: the local labor market, house prices, a plant closure, weather. The cost is sample size. The gain here was substantial: the estimated elasticity of credit card debt for low-income homeowners rose from 0.043 in the pooled sample to 0.147 in the border sample, and a downward pre-trend in auto debt that was visible in the pooled sample, and that would otherwise cast doubt on the whole design, disappeared once time-varying local conditions were absorbed.
+
+**A placebo outcome chosen by the mechanism, not by convenience.** Only unsecured debt is dischargeable in bankruptcy; mortgage and auto debt are not. So the authors run the identical specification with secured debt on the left-hand side. If the credit card result were driven by a residual local credit boom correlated with reform timing, mortgage and auto balances would move too. They do not: the mortgage estimates are near zero and precisely estimated, while card debt responds. This is a stronger test than a pre-trend plot, because it probes the exclusion logic on the same units over the same window rather than on the same units before the window. A parallel check runs the policy variable itself on lagged state covariates (house prices, medical expenses, GDP, filing rates) to show the timing of reform is not predictable from local conditions.
+
+The credit-analytics translation is direct. If a limit-increase campaign in region A appears to move delinquency, run the identical regression on a product the campaign never touched, the region's auto book or its mortgage book, and on branches just across the regional boundary. A nonzero estimate on the untouched product is evidence of local confounding, not of a treatment effect, and it is the single cheapest robustness check available in a bank's own data.
+
+The substantive result is also worth carrying. Greater protection raises borrowers' willingness to borrow (default is less costly) and raises lenders' cost of extending credit (recovery is worse), so the sign of the equilibrium quantity response is theoretically ambiguous while the price response is not. Estimating both is what separates the two stories: unsecured balances rose *and* credit card rates rose by roughly 0.85 basis points per one percent of protection, which is the signature of demand outrunning supply. Any evaluation of a credit policy that reports only a quantity effect has thrown away the identifying half of the evidence.
+
 ### When DiD goes wrong in credit
 
-Credit portfolios violate DiD assumptions in several ways. Parallel trends fails when the policy is announced before it takes effect, so issuers adjust lending before the event window. Anticipation effects show up as divergent pre-trends. Selection into treatment fails when treated and control states differ systematically, for example, when the state rolled out the rule precisely because it had high delinquency. Spillovers fail when card issuers in the treated state tighten nationwide underwriting to reduce operational complexity, which contaminates the control arm. Careful papers in credit policy [@agarwal2017regulating, @keys2010did] document how each of these shows up and how to probe it.
+Credit portfolios violate DiD assumptions in several ways. Parallel trends fails when the policy is announced before it takes effect, so issuers adjust lending before the event window. Anticipation effects show up as divergent pre-trends. Selection into treatment fails when treated and control states differ systematically, for example, when the state rolled out the rule precisely because it had high delinquency. Spillovers fail when card issuers in the treated state tighten nationwide underwriting to reduce operational complexity, which contaminates the control arm. Careful papers in credit policy [@agarwal2017regulating, @keys2010did] document how each of these shows up and how to probe it. The two probes from @sec-ch28-border are the ones to reach for first: a geographic pairing that absorbs the local confounder, and an outcome the policy could not have touched. Neither requires data the lender does not already have.
 
 ## Regression discontinuity at score cutoffs 
 
@@ -20103,6 +20280,7 @@ Write-up conventions matter at the supervisory meeting. SBV examiners respond we
 - Every credit policy question is a counterfactual question. Predictive models answer a different question, and treating the predictive answer as causal is the most common error in credit analytics.
 - Feedback loops from acceptance rules are not a theoretical worry. Retraining on the accepted book alone produces a measurable, compounding bias over a handful of vintages. A random-holdout slice in production is a cheap and standard fix.
 - Credit gives practitioners an unusual abundance of identification strategies: sharp cutoffs for RDD, regional policy variation for DiD, loan-officer assignment for IV. Use them.
+- A DiD is only as credible as its falsification tests. Border-county pairing absorbs the local shock a state-level comparison cannot, and a placebo outcome the policy could not have touched, chosen from the mechanism rather than from convenience, tests the exclusion logic on the same units in the same window that the estimate comes from.
 - Double machine learning is the right tool when the design does not give a clean quasi-experiment but the observable control set is rich. Cross-fitting and orthogonal scores buy $\sqrt{n}$ inference even with flexible nuisance estimators.
 - A causal monitoring protocol (random-holdout calibration, drift decomposition, counterfactual grid) is the deployment-side complement to the identification tools. Both are needed.
 
@@ -20115,6 +20293,7 @@ Write-up conventions matter at the supervisory meeting. SBV examiners respond we
 - @mccrary2008manipulation and @cattaneo2020simple on density tests for manipulation.
 - @calonico2014robust on robust bias-corrected RDD inference.
 - @bertrand2004howmuch on DiD standard errors.
+- @dube2010minimum for the contiguous-border-county design, and @severino2026bankruptcy for a consumer-credit application of it that pairs continuous treatment intensity with a mechanism-chosen placebo outcome (secured debt, which bankruptcy cannot discharge).
 - @goodmanbacon2021difference, @callaway2021difference, @sunabraham2021estimating, @dechaisemartin2020two, @borusyak2024revisiting, @roth2023what on modern DiD: heterogeneity-robust event-study and staggered-adoption estimators that replace two-way fixed-effects when vintage cohorts adopt at different dates.
 - @arkhangelsky2021synthetic on synthetic difference-in-differences, the cohort-weighted estimator that combines DiD with synthetic-control balancing for vintage panels.
 - @hausman2018rddtime on regression discontinuity in time, the failure-mode catalogue (macro confounding, anticipation, mean reversion) for any design that uses an effective date as the running variable.
@@ -20122,6 +20301,7 @@ Write-up conventions matter at the supervisory meeting. SBV examiners respond we
 - @rambachan2023parallel on a sensitivity analysis for parallel-trends violations, the explicit way to disclose how much vintage-effect entanglement the design can absorb before conclusions flip.
 - @turjeman2024databreach for a marketing-science cousin of the staggered-cohort design: temporal causal forests on a data-breach event with signup-vintage matching, a template for cohort-stratified heterogeneous treatment effects directly portable to credit reject-inference and treatment-targeting work.
 - @ascarza2018retention and @simester2020targeting on causal-forest-based heterogeneous treatment effects in retention and prospective-customer targeting, both natural priors for collections-treatment and pricing-personalization work in credit.
+- @barboni2026behavioral for a credit-native instance: a randomized text-message experiment on late-paying bank borrowers, with machine-learning heterogeneity analysis showing treatment effects concentrated among higher-score and unsecured accounts, and a second experiment showing no effect on borrowers who are not yet late. The uplift-targeting question in collections reduces to exactly this pair of results.
 - @robinson1988root on the partially linear model.
 - @chernozhukov2018double on DML.
 - @belloni2014inference on high-dimensional controls.
@@ -22570,7 +22750,7 @@ The fifth is the integration of non-financial signals. Utility payment records, 
 - @turjeman2024databreach for *temporal causal forests* (cohort-matching plus heterogeneous causal effects), a marketing-science design that ports cleanly to behavioral scoring: vintage-matched applicant cohorts plus event-time-aligned outcomes around a policy or product change.
 - @ascarza2018retention, @lemmens2020profit, @simester2020targeting, @rafieian2023targeting for heterogeneous treatment-effect targeting in marketing analytics, the same machinery used here for collections and retention treatments.
 
-The behavioral-economics half of the chapter (the half that treats the borrower's payment behavior as a decision rather than a state) draws on a separate empirical literature. @barboni2026behavioral randomize text-message content for late-paying clients of a Colombian bank and find that messages leveraging social norms reduce delinquency more durably than generic reminders, with stronger effects among higher-credit-score and unsecured borrowers. @bursztyn2019moral provide the most-cited cousin: an Indonesian Islamic-bank field experiment in which a moral-injustice text reduced delinquency by 4.4 percentage points, concentrated in highest-risk borrowers. @medina2021sideeffects shows the cautionary side: reminders that cut credit-card late fees by 14 percent simultaneously raised overdraft fees by 9 percent in a Brazilian sample, so the P&L of a nudge campaign must be measured across products. @cadena2011remembering and @karlan2016topofmind show that reminders themselves are valuable for limited-attention reasons, and @calzolari2017effective confirms the effect with a clean gym-attendance experiment in a non-credit setting. @stango2014limited document the salience-of-fees mechanism. @adams2022nudges report large-sample null effects from disclosure-style nudges on long-run UK card debt, an important counterweight to selective publication. @fedaseyeu2020debtcollection complements the borrower-side literature with the supply-side question of how third-party collection enforcement shapes the equilibrium credit supply.
+The behavioral-economics half of the chapter (the half that treats the borrower's payment behavior as a decision rather than a state) draws on a separate empirical literature. @barboni2026behavioral randomize text-message content across 7,063 late-paying clients of a Colombian bank: any message cuts the probability of being late by about 4 percent, messages leveraging social norms produce larger and more persistent effects than other behavioral framings, and a machine-learning heterogeneity analysis concentrates the gains among higher-credit-score and unsecured borrowers. A second experiment finds the same messages do nothing to keep on-time borrowers from falling behind, so the nudge belongs in the early-collections queue after a missed payment, not in a blanket pre-due-date campaign. @bursztyn2019moral provide the most-cited cousin: an Indonesian Islamic-bank field experiment in which a moral-injustice text reduced delinquency by 4.4 percentage points, concentrated in highest-risk borrowers. @medina2021sideeffects shows the cautionary side: reminders that cut credit-card late fees by 14 percent simultaneously raised overdraft fees by 9 percent in a Brazilian sample, so the P&L of a nudge campaign must be measured across products. @cadena2011remembering and @karlan2016topofmind show that reminders themselves are valuable for limited-attention reasons, and @calzolari2017effective confirms the effect with a clean gym-attendance experiment in a non-credit setting. @stango2014limited document the salience-of-fees mechanism. @adams2022nudges report large-sample null effects from disclosure-style nudges on long-run UK card debt, an important counterweight to selective publication. @fedaseyeu2020debtcollection complements the borrower-side literature with the supply-side question of how third-party collection enforcement shapes the equilibrium credit supply.
 
 Beyond these core references, several lines of literature are worth following. The profitability-centric modeling tradition of @so2011modelling and @trench2003managing frames behavioral scoring as one input into a Markov decision process over credit-card actions (limit, price, collections), and offers a decision-theoretic framing that pure PD models lack. The pre-IFRS-9 provisioning literature of @cyert1962estimation and @corcoran1978use is a useful historical reminder that Markov-chain default modeling predates behavioral scoring by forty years. The modern federated-learning and differential-privacy literature offers a path to behavioral scoring across institutional boundaries without the privacy costs of raw data pooling.
 
@@ -23148,6 +23328,10 @@ Three types of shift follow.
 
 Only the first two can be diagnosed by monitoring features and labels separately. Concept drift requires outcome data, which arrives with a lag dictated by the performance window (90 days for early-stage delinquency, 12 months or more for a Basel default definition).
 
+The taxonomy is clean on paper and treacherous on a dashboard, because concept drift can present as covariate shift for the entire length of the performance window. @severino2026bankruptcy give a documented field instance. When U.S. states raised personal bankruptcy exemptions between 1999 and 2005, low-income homeowners responded by drawing on credit lines they already held: card utilization rose by 0.008 per percentage point of added protection (0.016 in their border-county sample) and the number of open cards rose, with a precisely estimated zero effect on entry into the card market. Delinquency measured one and two years later did not move, and neither did new bankruptcies, foreclosures, or accounts in collection.
+
+Utilization and trade count are standard scorecard features, so read that as a monitoring event rather than an economics result. The feature distribution moved and the risk those features proxy did not move with it, which means $P(Y \mid X)$ changed: a scorecard fit before the reform marks these borrowers down, and the realized bad rate vindicates the borrowers rather than the model. On the feature side it is indistinguishable from ordinary covariate shift, and no amount of PSI resolution helps, because the cause is a state law that appears nowhere in the feature vector. Only the outcome data separates the two cases, and it arrives a year late. This is the mechanism behind the score-drift-without-AUC-drift pattern derived in @sec-ch34-drift-auc, and the practical reason a PSI alarm is a prompt to investigate rather than a diagnosis: part of the investigation has to reach outside the data pipeline, into the legal and macro environment the portfolio sits in.
+
 ### Monitoring as hypothesis testing
 
 Every drift detector is a hypothesis test. Fix a statistic $T$ measurable on a production window $W_t$:
@@ -23184,7 +23368,7 @@ PSI differs from $G^2$ only by the symmetrization $\hat\pi_j - \pi_j$ on the fro
 
 A reviewer of the drift literature will find dozens of proposed test statistics. Most reduce to one of three families: likelihood-ratio on a discretization (PSI, $G^2$, Hellinger), empirical-CDF-based (KS, Cramer-von Mises, Anderson-Darling), and integral-probability metrics (Wasserstein, MMD, total variation). For one-dimensional, score-distribution monitoring at moderate sample sizes, the three families are statistically nearly indistinguishable under Gaussian alternatives. The preference for PSI in credit is historical (Siddiqi-style scorecards have used it for two decades) and pragmatic (it decomposes additively across bins, producing a bin-level attribution that is easy to present to a business audience). The preference for KS in statistical software is also pragmatic (no binning). In production, running both and requiring agreement before alerting is the straightforward solution.
 
-### The relationship between score drift and AUC drift
+### The relationship between score drift and AUC drift 
 
 A score distribution can drift materially without the AUC changing, and vice versa. Let the score CDFs for positives and negatives be $F_+$ and $F_-$. The AUC is $P(S_+ > S_-) = 1 - \int F_+(s)\, dF_-(s)$. A rigid shift of both $F_+$ and $F_-$ by the same amount leaves the AUC unchanged but generates a large PSI. Conversely, a reshuffling that moves a single class while leaving the marginal $S$ distribution intact leaves PSI at zero but moves AUC. The implication is that PSI and AUC are two-dimensional coordinates in the drift space, not substitutes. A monitor that tracks only one is blind to half the failure modes.
 
@@ -23703,6 +23887,7 @@ Concrete lessons from the past three years of Vietnamese deployments. One, budge
 
 - Training-serving skew is the single largest operational risk in a credit-scoring production system, and it is eliminated by making preprocessing and inference a single versioned artifact.
 - Drift detection is a hypothesis-testing problem. PSI, CSI, KS, Page-Hinkley, and Wasserstein each answer a different question, and a production monitor uses all of them in combination, not in isolation.
+- No feature-side monitor can distinguish covariate shift from concept drift, because the cause of the drift is often a legal or macro change that is not in the feature vector at all [@severino2026bankruptcy]. That diagnosis waits on outcome data, and the monitoring plan has to say what the model does in the meantime.
 - ONNX plus a signed container is the current best default for serving. It gives numerical parity with the training stack, cross-language portability, and an auditable artifact.
 - Release strategy is a regulatory artifact. Shadow traffic and champion-challenger campaigns are not only engineering patterns, they are how SR 11-7 "effective challenge" and EU AI Act post-market monitoring get operationalized.
 - A model without a monitoring plan, a rollback procedure, and a documented incident history is not in compliance with SR 11-7, OCC 2011-12, PRA SS1/23, or the EU AI Act. The documentation pack is the deliverable; the code is the means.

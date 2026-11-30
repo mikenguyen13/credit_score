@@ -1330,7 +1330,7 @@ w_j^{\star} = -\frac{G_j}{H_j + \lambda}, \qquad \tilde{\mathcal{L}}^{\star} = -
 <section id="implementation-from-scratch-gradient-boosting-on-logistic-loss" class="level2" data-number="12.9">
 <h2 data-number="12.9" class="anchored" data-anchor-id="implementation-from-scratch-gradient-boosting-on-logistic-loss"><span class="header-section-number">12.9</span> Implementation from scratch: gradient boosting on logistic loss</h2>
 <p>We implement the minimal Friedman 2001 gradient booster for binary classification, then check it against sklearn’s GradientBoostingClassifier on the same data. The base learner is a depth-limited CART regressor. Leaf values use the Newton update in (<a href="#eq-newton-leaf" class="quarto-xref">Eq.&nbsp;<span>12.11</span></a>).</p>
-<div id="a082f542" class="cell" data-execution_count="1">
+<div id="ddbb81e5" class="cell" data-execution_count="1">
 <details class="code-fold">
 <summary>Show code</summary>
 <div class="sourceCode cell-code" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> sys</span>
@@ -1413,7 +1413,7 @@ w_j^{\star} = -\frac{G_j}{H_j + \lambda}, \qquad \tilde{\mathcal{L}}^{\star} = -
 </details>
 </div>
 <p>Now we benchmark against <code>sklearn.ensemble.GradientBoostingClassifier</code> on the Taiwan default data. We fix the same hyperparameters. The scratch model should land within a fraction of a percentage point of sklearn AUC.</p>
-<div id="848bdbb6" class="cell" data-execution_count="2">
+<div id="d5bc8c3f" class="cell" data-execution_count="2">
 <details class="code-fold">
 <summary>Show code</summary>
 <div class="sourceCode cell-code" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>tw <span class="op">=</span> load_taiwan_default()</span>
@@ -1460,7 +1460,7 @@ sklearn KS: 0.4343</code></pre>
 <section id="why-shrinkage-matters" class="level3" data-number="12.9.1">
 <h3 data-number="12.9.1" class="anchored" data-anchor-id="why-shrinkage-matters"><span class="header-section-number">12.9.1</span> Why shrinkage matters</h3>
 <p>The same scratch implementation with shrinkage disabled (<code>learning_rate = 1.0</code>) overfits rapidly.</p>
-<div id="5c9625de" class="cell" data-execution_count="3">
+<div id="0a1349a4" class="cell" data-execution_count="3">
 <details class="code-fold">
 <summary>Show code</summary>
 <div class="sourceCode cell-code" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>no_shrink <span class="op">=</span> ScratchGBLogistic(</span>
@@ -1483,7 +1483,7 @@ No-shrinkage Brier: 0.1484</code></pre>
 <section id="the-standard-library-calls" class="level2" data-number="12.10">
 <h2 data-number="12.10" class="anchored" data-anchor-id="the-standard-library-calls"><span class="header-section-number">12.10</span> The standard library calls</h2>
 <p>We show the main production APIs side by side on the Taiwan data. Same split, same hyperparameter budget, seed 42. Each block finishes within a few seconds on a laptop.</p>
-<div id="45003e7f" class="cell" data-execution_count="4">
+<div id="dd554930" class="cell" data-execution_count="4">
 <details class="code-fold">
 <summary>Show code</summary>
 <div class="sourceCode cell-code" id="cb6"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> time</span>
@@ -1564,20 +1564,20 @@ No-shrinkage Brier: 0.1484</code></pre>
 </details>
 <div class="cell-output cell-output-stdout">
 <pre><code>         model      AUC       KS    Brier  fit_s
-      catboost 0.779094 0.429950 0.133226   1.60
-    sklearn-GB 0.777522 0.432713 0.133737  25.41
-sklearn-HistGB 0.776306 0.427080 0.133641   2.43
-       xgboost 0.774199 0.424752 0.134189   1.94
- random-forest 0.774164 0.427760 0.134111   8.52
-      lightgbm 0.769192 0.408031 0.135649   0.31
-  bagging-tree 0.765515 0.418156 0.134711   7.17</code></pre>
+      catboost 0.779094 0.429950 0.133226   1.89
+    sklearn-GB 0.777522 0.432713 0.133737  32.00
+sklearn-HistGB 0.776306 0.427080 0.133641   3.23
+       xgboost 0.774199 0.424752 0.134189   2.12
+ random-forest 0.774164 0.427760 0.134111  11.19
+      lightgbm 0.769192 0.408031 0.135649   0.43
+  bagging-tree 0.765515 0.418156 0.134711   9.54</code></pre>
 </div>
 </div>
 <p>Seven models, one consistent split. Expect random forest and XGBoost to be within a single AUC point of each other on Taiwan, with HistGB and LightGBM close behind. CatBoost runs longer because of its default permutation machinery.</p>
 <section id="stacking" class="level3" data-number="12.10.1">
 <h3 data-number="12.10.1" class="anchored" data-anchor-id="stacking"><span class="header-section-number">12.10.1</span> Stacking</h3>
 <p>Stacking, due to <span class="citation" data-cites="wolpert1992stacked">Wolpert (<a href="../references.html#ref-wolpert1992stacked" role="doc-biblioref">1992</a>)</span> and <span class="citation" data-cites="breiman1996stacked">Breiman (<a href="../references.html#ref-breiman1996stacked" role="doc-biblioref">1996c</a>)</span>, fits a meta-model on the out-of-fold predictions of a base layer. The right way to fit the base layer is with cross-validated predictions, not in-sample predictions, otherwise the meta-model learns to trust the base learners’ training fit. <code>StackingClassifier</code> in sklearn enforces cross-validation by default.</p>
-<div id="3286b35e" class="cell" data-execution_count="5">
+<div id="707dec6e" class="cell" data-execution_count="5">
 <details class="code-fold">
 <summary>Show code</summary>
 <div class="sourceCode cell-code" id="cb8"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sklearn.ensemble <span class="im">import</span> StackingClassifier</span>
@@ -1603,7 +1603,7 @@ sklearn-HistGB 0.776306 0.427080 0.133641   2.43
 <span id="cb8-21"><a href="#cb8-21" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="ss">f"stack AUC: </span><span class="sc">{</span>roc_auc_score(yte, p_stack)<span class="sc">:.4f}</span><span class="ss">  time: </span><span class="sc">{</span>time<span class="sc">.</span>time()<span class="op">-</span>t0<span class="sc">:.1f}</span><span class="ss">s"</span>)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
 </details>
 <div class="cell-output cell-output-stdout">
-<pre><code>stack AUC: 0.7765  time: 28.3s</code></pre>
+<pre><code>stack AUC: 0.7765  time: 36.6s</code></pre>
 </div>
 </div>
 <p>Stacking typically gives a small but measurable lift on credit data (0.001 to 0.003 AUC over the best individual booster), at a large cost in fitting time and a larger cost in model-risk review complexity. The common verdict in model-risk forums is that stacking is not worth it for production scorecards, and worth it only for a challenger benchmark.</p>
@@ -1613,7 +1613,7 @@ sklearn-HistGB 0.776306 0.427080 0.133641   2.43
 <section id="benchmark-on-real-data" class="level2" data-number="12.11">
 <h2 data-number="12.11" class="anchored" data-anchor-id="benchmark-on-real-data"><span class="header-section-number">12.11</span> Benchmark on real data</h2>
 <p>We extend the benchmark to include both Taiwan and German data with the same protocol, report AUC/KS/Brier, and plot calibration curves for the leading models.</p>
-<div id="96cf879d" class="cell" data-execution_count="6">
+<div id="cac01717" class="cell" data-execution_count="6">
 <details class="code-fold">
 <summary>Show code</summary>
 <div class="sourceCode cell-code" id="cb10"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> creditutils <span class="im">import</span> load_german_credit</span>
@@ -1696,7 +1696,7 @@ random-forest 0.778635 0.497418 0.167352
 <section id="calibration-curves" class="level3" data-number="12.11.1">
 <h3 data-number="12.11.1" class="anchored" data-anchor-id="calibration-curves"><span class="header-section-number">12.11.1</span> Calibration curves</h3>
 <p>AUC measures ranking. Brier measures calibration plus ranking. For credit, you want both. We plot reliability curves for the Taiwan benchmark.</p>
-<div id="971f0089" class="cell" data-execution_count="7">
+<div id="3a46685e" class="cell" data-execution_count="7">
 <details class="code-fold">
 <summary>Show code</summary>
 <div class="sourceCode cell-code" id="cb12"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sklearn.calibration <span class="im">import</span> calibration_curve</span>
@@ -1752,7 +1752,7 @@ random-forest 0.778635 0.497418 0.167352
 <section id="lightgbm-distributed-training" class="level3" data-number="12.12.1">
 <h3 data-number="12.12.1" class="anchored" data-anchor-id="lightgbm-distributed-training"><span class="header-section-number">12.12.1</span> LightGBM distributed training</h3>
 <p>LightGBM supports two parallel modes. Feature parallel splits the feature space across workers, then gathers the best split. Data parallel splits the rows, builds local histograms, then all-reduces them. Voting parallel is a variant of data parallel that reduces communication by voting on top features before all-reducing. The default for large <span class="math inline">\(n\)</span> and moderate <span class="math inline">\(p\)</span> is data parallel. The practical setup is a handful of machines connected through MPI or socket. <code>lightgbm.dask</code> exposes this through Dask futures.</p>
-<div id="66eaa32f" class="cell" data-execution_count="8">
+<div id="2c05b1e3" class="cell" data-execution_count="8">
 <details class="code-fold">
 <summary>Show code</summary>
 <div class="sourceCode cell-code" id="cb13"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Conceptual sketch only. Do not execute in a constrained notebook block.</span></span>
@@ -1773,7 +1773,7 @@ random-forest 0.778635 0.497418 0.167352
 <section id="spark-mllib" class="level3" data-number="12.12.2">
 <h3 data-number="12.12.2" class="anchored" data-anchor-id="spark-mllib"><span class="header-section-number">12.12.2</span> Spark MLlib</h3>
 <p>Spark MLlib ships a GBTClassifier that is algorithmically close to <span class="citation" data-cites="friedman2001greedy">Friedman (<a href="../references.html#ref-friedman2001greedy" role="doc-biblioref">2001</a>)</span> but without the second-order objective or histogram speedup. For portfolios already in a Spark lake, GBTClassifier is convenient. For most other cases, exporting the Spark sample to parquet and training with LightGBM is faster and more accurate. The same applies to Spark RandomForestClassifier.</p>
-<div id="fe264f4a" class="cell" data-execution_count="9">
+<div id="6e3c4e5a" class="cell" data-execution_count="9">
 <details class="code-fold">
 <summary>Show code</summary>
 <div class="sourceCode cell-code" id="cb15"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Spark sketch. Pseudo-code.</span></span>
@@ -1791,7 +1791,7 @@ random-forest 0.778635 0.497418 0.167352
 <section id="dask-ml" class="level3" data-number="12.12.3">
 <h3 data-number="12.12.3" class="anchored" data-anchor-id="dask-ml"><span class="header-section-number">12.12.3</span> Dask-ML</h3>
 <p>Dask-ML does not parallelize a single boosted tree fit; it parallelizes hyperparameter search over model fits. A typical credit workflow is to run Optuna or sklearn’s HalvingRandomSearchCV across a Dask cluster, training LightGBM on a feature-store sample in each worker.</p>
-<div id="9c6a3c6e" class="cell" data-execution_count="10">
+<div id="7959cb7b" class="cell" data-execution_count="10">
 <details class="code-fold">
 <summary>Show code</summary>
 <div class="sourceCode cell-code" id="cb17"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Dask-ML and Optuna sketch.</span></span>
@@ -1828,7 +1828,7 @@ random-forest 0.778635 0.497418 0.167352
 <section id="onnx-export" class="level3" data-number="12.13.1">
 <h3 data-number="12.13.1" class="anchored" data-anchor-id="onnx-export"><span class="header-section-number">12.13.1</span> ONNX export</h3>
 <p>ONNX is the neutral serialization format supported by most ML serving stacks. <code>onnxmltools</code> converts XGBoost, LightGBM, and sklearn models to ONNX, which can then run under onnxruntime (C++/Python) or onnxruntime-web.</p>
-<div id="5a93975b" class="cell" data-execution_count="11">
+<div id="bb9b4a6e" class="cell" data-execution_count="11">
 <details class="code-fold">
 <summary>Show code</summary>
 <div class="sourceCode cell-code" id="cb19"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb19-1"><a href="#cb19-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Conceptual export. ONNX tools pin old sklearn versions and can conflict.</span></span>
@@ -1850,7 +1850,7 @@ random-forest 0.778635 0.497418 0.167352
 <section id="fastapi-wrapper" class="level3" data-number="12.13.2">
 <h3 data-number="12.13.2" class="anchored" data-anchor-id="fastapi-wrapper"><span class="header-section-number">12.13.2</span> FastAPI wrapper</h3>
 <p>For low-throughput internal scoring, a Python FastAPI wrapper around a saved booster is enough. Beyond a few hundred RPS, move to ONNX plus a Go or C++ server.</p>
-<div id="f9d05fd0" class="cell" data-execution_count="12">
+<div id="8d4635fa" class="cell" data-execution_count="12">
 <details class="code-fold">
 <summary>Show code</summary>
 <div class="sourceCode cell-code" id="cb21"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb21-1"><a href="#cb21-1" aria-hidden="true" tabindex="-1"></a><span class="co"># FastAPI sketch (do not execute here).</span></span>
@@ -1876,7 +1876,7 @@ random-forest 0.778635 0.497418 0.167352
 <section id="mlflow-logging" class="level3" data-number="12.13.3">
 <h3 data-number="12.13.3" class="anchored" data-anchor-id="mlflow-logging"><span class="header-section-number">12.13.3</span> MLflow logging</h3>
 <p>MLflow is the standard for experiment tracking and for pushing to a model registry that a serving layer can pull from.</p>
-<div id="78314c23" class="cell" data-execution_count="13">
+<div id="98ec544d" class="cell" data-execution_count="13">
 <details class="code-fold">
 <summary>Show code</summary>
 <div class="sourceCode cell-code" id="cb23"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb23-1"><a href="#cb23-1" aria-hidden="true" tabindex="-1"></a><span class="co"># import mlflow, mlflow.lightgbm</span></span>
@@ -1905,7 +1905,7 @@ random-forest 0.778635 0.497418 0.167352
 <p>A boosted ensemble is an opaque model in the sense meant by SR 11-7 <span class="citation" data-cites="sr117ensembles">(<a href="../references.html#ref-sr117ensembles" role="doc-biblioref">Board of Governors of the Federal Reserve System and Office of the Comptroller of the Currency, 2011</a>)</span>. The guidance does not prohibit opacity. It requires effective challenge, which translates into four operational demands.</p>
 <p>First, the model must be explainable at the individual decision level. ECOA and Regulation B require an adverse action reason code when a consumer is denied. A booster with five hundred trees cannot supply a reason code out of the box. The conventional fix is SHAP values: compute TreeSHAP at score time, take the two or three features with the largest negative contributions, and map them to reason code templates. See <a href="21-xai.html" class="quarto-xref"><span>Chapter 21</span></a> and <a href="22-shap-practice.html" class="quarto-xref"><span>Chapter 22</span></a> for the detailed treatment and the practical gotchas (colinearity, base-rate contribution, path dependence).</p>
 <p>Second, for IRB portfolios under the Basel framework and the EBA guidelines <span class="citation" data-cites="eba2017irb">(<a href="../references.html#ref-eba2017irb" role="doc-biblioref">European Banking Authority, 2017</a>)</span>, probability of default estimates must be monotone in certain risk drivers. Utilization, past due days, and age of delinquency are examples. A vanilla gradient-boosted tree is not monotone in any feature: each tree is monotone only along its root-to-leaf path, and averaging can break monotonicity even when each tree respects it. Modern libraries expose monotonic constraints that restrict the split finder to moves that preserve a specified direction. XGBoost, LightGBM, and CatBoost all support this.</p>
-<div id="b586bb77" class="cell" data-execution_count="14">
+<div id="f6533e39" class="cell" data-execution_count="14">
 <details class="code-fold">
 <summary>Show code</summary>
 <div class="sourceCode cell-code" id="cb25"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb25-1"><a href="#cb25-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Monotonic constraint example. Enforce monotone non-decreasing PD in</span></span>
@@ -1948,7 +1948,7 @@ monotone LGBM KS: 0.4294</code></pre>
 <section id="early-stopping" class="level3" data-number="12.15.1">
 <h3 data-number="12.15.1" class="anchored" data-anchor-id="early-stopping"><span class="header-section-number">12.15.1</span> Early stopping</h3>
 <p>Every production booster fit should use early stopping on a validation fold. A typical pattern: hold out 20 percent of training as validation, set <code>n_estimators</code> to a large number (1000 to 5000), and set <code>early_stopping_rounds = 50</code>. The fitted number of rounds is then driven by validation loss rather than by a fixed hyperparameter.</p>
-<div id="01f63cec" class="cell" data-execution_count="15">
+<div id="b90d5199" class="cell" data-execution_count="15">
 <details class="code-fold">
 <summary>Show code</summary>
 <div class="sourceCode cell-code" id="cb27"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb27-1"><a href="#cb27-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Early stopping with LightGBM.</span></span>
@@ -1996,7 +1996,7 @@ AUC: 0.7770</code></pre>
 <section id="feature-interaction-constraints" class="level3" data-number="12.15.4">
 <h3 data-number="12.15.4" class="anchored" data-anchor-id="feature-interaction-constraints"><span class="header-section-number">12.15.4</span> Feature interaction constraints</h3>
 <p>Beyond monotonicity, both XGBoost and LightGBM support feature interaction constraints: a list of feature groups such that, within a single tree, splits can only use features from one group. This helps when a regulator requires that, for instance, age never interact with income in the model’s functional form. The resulting model is additive across groups, closer in structure to a generalized additive model, and easier to explain.</p>
-<div id="b4381da3" class="cell" data-execution_count="16">
+<div id="fd4ede28" class="cell" data-execution_count="16">
 <details class="code-fold">
 <summary>Show code</summary>
 <div class="sourceCode cell-code" id="cb29"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb29-1"><a href="#cb29-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Illustration: disallow interactions between PAY_0 and the AMT features.</span></span>
@@ -2040,7 +2040,7 @@ AUC: 0.7770</code></pre>
 <section id="extended-benchmark-challenger-versus-scorecard-on-taiwan" class="level2" data-number="12.17">
 <h2 data-number="12.17" class="anchored" data-anchor-id="extended-benchmark-challenger-versus-scorecard-on-taiwan"><span class="header-section-number">12.17</span> Extended benchmark: challenger versus scorecard on Taiwan</h2>
 <p>To quantify the challenger-versus-scorecard decision, we fit a logistic scorecard (<a href="07-logistic-scorecard.html" class="quarto-xref"><span>Chapter 7</span></a>) on the Taiwan data and compare its AUC, KS, Brier, and calibration to the best boosted ensemble.</p>
-<div id="54a77cea" class="cell" data-execution_count="17">
+<div id="e1d68e37" class="cell" data-execution_count="17">
 <details class="code-fold">
 <summary>Show code</summary>
 <div class="sourceCode cell-code" id="cb31"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb31-1"><a href="#cb31-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sklearn.preprocessing <span class="im">import</span> StandardScaler</span>
@@ -2081,7 +2081,7 @@ logistic-scorecard 0.725679 0.386390 0.143491
 <section id="a-worked-example-boosted-model-with-reason-codes" class="level2" data-number="12.18">
 <h2 data-number="12.18" class="anchored" data-anchor-id="a-worked-example-boosted-model-with-reason-codes"><span class="header-section-number">12.18</span> A worked example: boosted model with reason codes</h2>
 <p>We close the benchmark section with a worked example. We fit a booster, compute TreeSHAP on a sample of high-risk applicants, and identify the top two positive-contribution features that would map to reason codes. Details of SHAP are in <a href="22-shap-practice.html" class="quarto-xref"><span>Chapter 22</span></a>; we rely only on the API here.</p>
-<div id="0fa09edc" class="cell" data-execution_count="18">
+<div id="2d6db598" class="cell" data-execution_count="18">
 <details class="code-fold">
 <summary>Show code</summary>
 <div class="sourceCode cell-code" id="cb33"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb33-1"><a href="#cb33-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> shap</span>
@@ -2179,7 +2179,7 @@ applicant 5856: PD=0.907 top drivers: ['PAY_0', 'PAY_6']</code></pre>
 <p>Stacking is often presented as a black-box layered model. The meta-learner choice is in fact consequential. <span class="citation" data-cites="breiman1996stacked">Breiman (<a href="../references.html#ref-breiman1996stacked" role="doc-biblioref">1996c</a>)</span> argued that non-negative least squares is the right meta-learner for squared-error stacking, both for theoretical and empirical reasons: it cannot exceed the convex hull of the base predictions, which ensures the meta-model does not extrapolate.</p>
 <p>For classification with logistic loss, the natural analog is a constrained logistic regression with non-negative coefficients on the logit-transformed base predictions. sklearn’s <code>StackingClassifier</code> with <code>final_estimator=LogisticRegression()</code> uses unconstrained logistic regression, which can assign negative weights and extrapolate. For regulated credit, the constrained version is preferable because it cannot flip the sign of a well-calibrated base model.</p>
 <p>An alternative is to use a simple arithmetic mean of base probabilities. This is the “poor man’s stack”: simple, interpretable, hard to over-fit. For credit benchmarks, a simple mean of three or five boosted models with different random seeds often performs within 0.001 AUC of a fitted stack, at one tenth of the model-risk overhead.</p>
-<div id="b8c417a3" class="cell" data-execution_count="19">
+<div id="c575ef40" class="cell" data-execution_count="19">
 <details class="code-fold">
 <summary>Show code</summary>
 <div class="sourceCode cell-code" id="cb35"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb35-1"><a href="#cb35-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Simple blend of three boosters.</span></span>
@@ -2215,7 +2215,7 @@ Simple blend Brier: 0.1342</code></pre>
 <section id="learning-curves" class="level3" data-number="12.26.1">
 <h3 data-number="12.26.1" class="anchored" data-anchor-id="learning-curves"><span class="header-section-number">12.26.1</span> Learning curves</h3>
 <p>LightGBM exposes the per-round validation score through <code>eval_results</code>. Pull it out and plot loss against round index. A well-behaved booster shows monotone decreasing training loss and a validation loss that descends, flattens, and then rises (overfitting) or plateaus.</p>
-<div id="430049bb" class="cell" data-execution_count="20">
+<div id="2f24d81c" class="cell" data-execution_count="20">
 <details class="code-fold">
 <summary>Show code</summary>
 <div class="sourceCode cell-code" id="cb37"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb37-1"><a href="#cb37-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> matplotlib.pyplot <span class="im">as</span> plt</span>
@@ -2261,7 +2261,7 @@ Early stopping, best iteration is:
 <section id="oob-estimates-for-random-forests" class="level3" data-number="12.26.2">
 <h3 data-number="12.26.2" class="anchored" data-anchor-id="oob-estimates-for-random-forests"><span class="header-section-number">12.26.2</span> OOB estimates for random forests</h3>
 <p>Random forests provide out-of-bag error almost free. Each tree is fit on a bootstrap sample; observations not in that sample are scored by that tree. Averaging gives an unbiased out-of-sample estimate per observation.</p>
-<div id="02fe2201" class="cell" data-execution_count="21">
+<div id="4e946e4f" class="cell" data-execution_count="21">
 <details class="code-fold">
 <summary>Show code</summary>
 <div class="sourceCode cell-code" id="cb39"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb39-1"><a href="#cb39-1" aria-hidden="true" tabindex="-1"></a>rf_oob <span class="op">=</span> RandomForestClassifier(</span>
@@ -2289,7 +2289,7 @@ OOB AUC: 0.7821</code></pre>
 <p>Split-gain importance is the sum of (<a href="#eq-xgb-gain" class="quarto-xref">Eq.&nbsp;<span>12.17</span></a>) contributions across all splits that use a feature. It is cheap. It is biased toward high-cardinality continuous features and toward features used early in the tree.</p>
 <p>Permutation importance, introduced by <span class="citation" data-cites="breiman2001random">Breiman (<a href="../references.html#ref-breiman2001random" role="doc-biblioref">2001</a>)</span>, measures the increase in loss when one feature is randomly shuffled. It requires a hold-out set and is less biased than split gain, but it is unstable for correlated features (the shuffled feature can be recovered from its correlated neighbor).</p>
 <p>TreeSHAP, from <a href="22-shap-practice.html" class="quarto-xref"><span>Chapter 22</span></a>, provides a consistent, locally accurate per-observation decomposition. The sum of absolute SHAP values per feature is the SHAP global importance. It is closest to what auditors want to see.</p>
-<div id="523c578c" class="cell" data-execution_count="22">
+<div id="5c95c729" class="cell" data-execution_count="22">
 <details class="code-fold">
 <summary>Show code</summary>
 <div class="sourceCode cell-code" id="cb41"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb41-1"><a href="#cb41-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sklearn.inspection <span class="im">import</span> permutation_importance</span>
@@ -2371,7 +2371,7 @@ dtype: float64</code></pre>
 <h2 data-number="12.27" class="anchored" data-anchor-id="calibration-of-boosted-trees-the-case-for-post-hoc-isotonic"><span class="header-section-number">12.27</span> Calibration of boosted trees: the case for post-hoc isotonic</h2>
 <p>Random forests and boosters fit to logistic loss are not automatically calibrated. A random forest averages class probabilities across trees, each of which outputs a 0 or 1 estimate with high certainty on the leaf distribution; the average is biased toward 0.5. A booster fit with logistic loss tends to be sharper but can overshoot on tails when n_estimators is high. Both benefit from post-hoc calibration.</p>
 <p>We apply isotonic regression to the Taiwan LightGBM scores and show the Brier score drops.</p>
-<div id="654272eb" class="cell" data-execution_count="23">
+<div id="1f4646f6" class="cell" data-execution_count="23">
 <details class="code-fold">
 <summary>Show code</summary>
 <div class="sourceCode cell-code" id="cb43"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb43-1"><a href="#cb43-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sklearn.isotonic <span class="im">import</span> IsotonicRegression</span>
@@ -2397,7 +2397,7 @@ AUC unchanged:       0.7756</code></pre>
 <section id="a-note-on-extremely-randomized-trees" class="level2" data-number="12.28">
 <h2 data-number="12.28" class="anchored" data-anchor-id="a-note-on-extremely-randomized-trees"><span class="header-section-number">12.28</span> A note on extremely randomized trees</h2>
 <p><span class="citation" data-cites="geurts2006extremely">Geurts et al. (<a href="../references.html#ref-geurts2006extremely" role="doc-biblioref">2006</a>)</span> proposed extra-trees: instead of choosing the best split over a random subset of features, choose a random split for each of the subset features and take the best. The effect is to lower variance further at the cost of a small bias increase. On credit data, extra-trees typically trail random forests by 0.001 to 0.003 AUC on Taiwan. They are sometimes useful as a stacking base learner for diversity.</p>
-<div id="77889e9a" class="cell" data-execution_count="24">
+<div id="c3f9d0c3" class="cell" data-execution_count="24">
 <details class="code-fold">
 <summary>Show code</summary>
 <div class="sourceCode cell-code" id="cb45"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb45-1"><a href="#cb45-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sklearn.ensemble <span class="im">import</span> ExtraTreesClassifier</span>
@@ -2426,7 +2426,7 @@ AUC unchanged:       0.7756</code></pre>
 <section id="dropout-in-boosting-dart" class="level3" data-number="12.30.1">
 <h3 data-number="12.30.1" class="anchored" data-anchor-id="dropout-in-boosting-dart"><span class="header-section-number">12.30.1</span> Dropout in boosting: DART</h3>
 <p><span class="citation" data-cites="friedman2002stochastic">Friedman (<a href="../references.html#ref-friedman2002stochastic" role="doc-biblioref">2002</a>)</span> introduced subsampling. A further variant is Dropouts meet Multiple Additive Regression Trees (DART), which randomly drops trees during each boosting round. Under dropout, the new tree is fit on the residuals after the dropped trees are temporarily removed, then the new tree is scaled so the total contribution of surviving trees plus the new tree equals the contribution they would have had without dropout. DART reduces over-specialization of later trees and improves calibration on tails. LightGBM and XGBoost both support DART via <code>boosting_type="dart"</code>.</p>
-<div id="b8d474b8" class="cell" data-execution_count="25">
+<div id="251c3cb3" class="cell" data-execution_count="25">
 <details class="code-fold">
 <summary>Show code</summary>
 <div class="sourceCode cell-code" id="cb47"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb47-1"><a href="#cb47-1" aria-hidden="true" tabindex="-1"></a>dart <span class="op">=</span> lgb.LGBMClassifier(</span>
@@ -2448,7 +2448,7 @@ DART Brier: 0.1337</code></pre>
 <section id="quantile-regression-for-pd-intervals" class="level3" data-number="12.30.2">
 <h3 data-number="12.30.2" class="anchored" data-anchor-id="quantile-regression-for-pd-intervals"><span class="header-section-number">12.30.2</span> Quantile regression for PD intervals</h3>
 <p>A booster can be trained to predict a conditional quantile of the score distribution, not the mean. This is useful for stress testing and for expected-loss calculations under IFRS 9, where the 95th percentile of the loss distribution matters more than the mean. LightGBM exposes <code>objective="quantile"</code> with a chosen <code>alpha</code>. For classification, a more common pattern is to bootstrap the booster fit and report a nonparametric PD interval per applicant.</p>
-<div id="ed9972fc" class="cell" data-execution_count="26">
+<div id="4a8431fd" class="cell" data-execution_count="26">
 <details class="code-fold">
 <summary>Show code</summary>
 <div class="sourceCode cell-code" id="cb49"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb49-1"><a href="#cb49-1" aria-hidden="true" tabindex="-1"></a>n_boot <span class="op">=</span> <span class="dv">10</span></span>
@@ -2488,7 +2488,7 @@ mean PD: 0.2215</code></pre>
 <h2 data-number="12.31" class="anchored" data-anchor-id="hyperparameter-optimization-bayesian-search-and-optuna"><span class="header-section-number">12.31</span> Hyperparameter optimization: Bayesian search and Optuna</h2>
 <p>Grid search over boosted-tree hyperparameters is a waste of compute. Random search is better. Bayesian optimization via Optuna or scikit-optimize is better still. For credit data of the size we consider in this chapter, a 40-trial Optuna run with the Tree-structured Parzen Estimator (TPE) sampler reaches within 0.0005 AUC of an exhaustive grid, with 5 percent of the compute.</p>
 <p>The hyperparameter space that matters for a booster: learning rate, number of leaves (or max depth), min data in leaf, subsample rate, column subsample rate, and the pair <span class="math inline">\((\lambda, \alpha)\)</span> for L2 and L1 regularization. Six dimensions. A TPE run with 40 to 80 trials is sufficient.</p>
-<div id="7bce613e" class="cell" data-execution_count="27">
+<div id="63ced5d7" class="cell" data-execution_count="27">
 <details class="code-fold">
 <summary>Show code</summary>
 <div class="sourceCode cell-code" id="cb51"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb51-1"><a href="#cb51-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Mini Optuna run kept short. For full production, run 100 to 400 trials.</span></span>
@@ -2540,7 +2540,7 @@ mean PD: 0.2215</code></pre>
 <section id="error-analysis-on-mispredicted-cases" class="level2" data-number="12.32">
 <h2 data-number="12.32" class="anchored" data-anchor-id="error-analysis-on-mispredicted-cases"><span class="header-section-number">12.32</span> Error analysis on mispredicted cases</h2>
 <p>After fitting, inspect the highest-confidence errors. A LightGBM on Taiwan that predicts PD 0.95 and the applicant did not default is either a data error (mislabeled target, delinquent but not charged off within the observation window) or a model error (rare pattern the booster does not understand). Both matter.</p>
-<div id="76abe851" class="cell" data-execution_count="28">
+<div id="872acb11" class="cell" data-execution_count="28">
 <details class="code-fold">
 <summary>Show code</summary>
 <div class="sourceCode cell-code" id="cb53"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb53-1"><a href="#cb53-1" aria-hidden="true" tabindex="-1"></a>lgb_err <span class="op">=</span> lgb.LGBMClassifier(</span>
@@ -2584,7 +2584,7 @@ mean PAY_0 on TPs: 2.26</code></pre>
 <p>We have already generated items 3 through 5 in this chapter. Items 6 through 10 are standard and are covered in <a href="34-mlops-deployment.html" class="quarto-xref"><span>Chapter 38</span></a>.</p>
 <section id="a-concrete-monitoring-snippet" class="level3" data-number="12.33.1">
 <h3 data-number="12.33.1" class="anchored" data-anchor-id="a-concrete-monitoring-snippet"><span class="header-section-number">12.33.1</span> A concrete monitoring snippet</h3>
-<div id="c34490fc" class="cell" data-execution_count="29">
+<div id="b1665dfb" class="cell" data-execution_count="29">
 <details class="code-fold">
 <summary>Show code</summary>
 <div class="sourceCode cell-code" id="cb55"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb55-1"><a href="#cb55-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> creditutils <span class="im">import</span> psi</span>
@@ -2707,6 +2707,7 @@ monitor AUC: 0.7779</code></pre>
 <section id="federated-boosting" class="level2" data-number="12.42">
 <h2 data-number="12.42" class="anchored" data-anchor-id="federated-boosting"><span class="header-section-number">12.42</span> Federated boosting</h2>
 <p>A final topic at the frontier of credit. Privacy-preserving cross-institution model training is moving from research into early deployment. Federated gradient boosting (FedGBM, SecureBoost) distributes histogram aggregation across institutions with cryptographic protocols (homomorphic encryption, secret sharing) so that no single party sees another’s raw data. <a href="18-open-banking.html" class="quarto-xref"><span>Chapter 18</span></a> on open banking and <a href="34-mlops-deployment.html" class="quarto-xref"><span>Chapter 38</span></a> on deployment cover the detail. The short version: federated boosting is slow, its regulatory acceptance under SR 11-7 is unresolved, and its primary use case is cross-bank fraud detection rather than cross-bank underwriting. For a single-institution credit model, federated learning is not relevant.</p>
+<p>The 2026 literature has moved the emphasis from the cryptography to the statistics, and specifically to the two problems that survive federation: class imbalance and client heterogeneity. <span class="citation" data-cites="wang2026ecsvtabnet">Z. Wang et al. (<a href="../references.html#ref-wang2026ecsvtabnet" role="doc-biblioref">2026</a>)</span> replace the boosted ensemble with an attention-based tabular network under a vertical split, where the participating institutions hold different <em>features</em> for the same borrowers rather than different borrowers, and add an example-dependent cost-sensitive loss so the federated objective is denominated in money rather than in errors. <span class="citation" data-cites="wang2026fedmoe">L. Wang et al. (<a href="../references.html#ref-wang2026fedmoe" role="doc-biblioref">2026</a>)</span> keep a horizontal split and route each client to a subset of shared experts, which is a direct attack on the non-IID problem that makes a single federated scorecard fit every participant badly. Both are worth reading for their loss functions rather than their protocols. The cost construction underneath the first is separable from the federated wrapper and is developed on its own in <a href="15-imbalanced.html#sec-ch15-ecs" class="quarto-xref"><span>Section 15.15</span></a>, where it turns out to be a statement about decision thresholds more than about training.</p>
 <hr>
 </section>
 <section id="historical-perspective-and-open-questions" class="level2" data-number="12.43">
@@ -2723,7 +2724,7 @@ monitor AUC: 0.7779</code></pre>
 <section id="full-worked-benchmark-with-monotonicity-calibration-and-shap" class="level2" data-number="12.44">
 <h2 data-number="12.44" class="anchored" data-anchor-id="full-worked-benchmark-with-monotonicity-calibration-and-shap"><span class="header-section-number">12.44</span> Full worked benchmark with monotonicity, calibration, and SHAP</h2>
 <p>We conclude with one consolidated snippet that fits a LightGBM with monotone constraints on Taiwan, applies isotonic calibration on out-of-fold predictions via sklearn’s CalibratedClassifierCV, and reports the full metric suite.</p>
-<div id="ca46763b" class="cell" data-execution_count="30">
+<div id="661a4c0b" class="cell" data-execution_count="30">
 <details class="code-fold">
 <summary>Show code</summary>
 <div class="sourceCode cell-code" id="cb57"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb57-1"><a href="#cb57-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sklearn.calibration <span class="im">import</span> CalibratedClassifierCV</span>
@@ -2934,6 +2935,12 @@ State Bank of Vietnam. (2024). <em>Regulatory sandbox for fintech activities in 
 </div>
 <div id="ref-tran2021machine" class="csl-entry" role="listitem">
 Tran, K. Q., Duong, B. V., Tran, L. Q., Tran, A. L.-H., Nguyen, A. T., &amp; Nguyen, K. V. (2021). Machine learning-based empirical investigation for credit scoring in vietnam’s banking. <em>International Conference on Industrial, Engineering and Other Applications of Applied Intelligent Systems</em>, 564–574.
+</div>
+<div id="ref-wang2026fedmoe" class="csl-entry" role="listitem">
+Wang, L., Zhu, J., &amp; Zheng, C. (2026). Enhancing credit scoring decisions with <span>FedMOE</span>: A federated mixture of experts for imbalanced and heterogeneous data. <em>Journal of the Operational Research Society</em>, 1–17. <a href="https://doi.org/10.1080/01605682.2026.2710391">https://doi.org/10.1080/01605682.2026.2710391</a>
+</div>
+<div id="ref-wang2026ecsvtabnet" class="csl-entry" role="listitem">
+Wang, Z., Ngai, E. W. T., Wen, Z., Tian, Y., &amp; Li, S. (2026). <span>ECS-VTabNet</span>: An interpretable federated learning approach for imbalanced credit classification. <em>Decision Support Systems</em>, 114754. <a href="https://doi.org/10.1016/j.dss.2026.114754">https://doi.org/10.1016/j.dss.2026.114754</a>
 </div>
 <div id="ref-wolpert1992stacked" class="csl-entry" role="listitem">
 Wolpert, D. H. (1992). Stacked generalization. <em>Neural Networks</em>, <em>5</em>(2), 241–259. <a href="https://doi.org/10.1016/S0893-6080(05)80023-1">https://doi.org/10.1016/S0893-6080(05)80023-1</a>
@@ -5299,108 +5306,110 @@ document.addEventListener("click", function (e) {
 <span id="cb59-1586"><a href="#cb59-1586" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb59-1587"><a href="#cb59-1587" aria-hidden="true" tabindex="-1"></a>A final topic at the frontier of credit. Privacy-preserving cross-institution model training is moving from research into early deployment. Federated gradient boosting (FedGBM, SecureBoost) distributes histogram aggregation across institutions with cryptographic protocols (homomorphic encryption, secret sharing) so that no single party sees another's raw data. @sec-ch18 on open banking and @sec-ch34 on deployment cover the detail. The short version: federated boosting is slow, its regulatory acceptance under SR 11-7 is unresolved, and its primary use case is cross-bank fraud detection rather than cross-bank underwriting. For a single-institution credit model, federated learning is not relevant.</span>
 <span id="cb59-1588"><a href="#cb59-1588" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb59-1589"><a href="#cb59-1589" aria-hidden="true" tabindex="-1"></a>---</span>
+<span id="cb59-1589"><a href="#cb59-1589" aria-hidden="true" tabindex="-1"></a>The 2026 literature has moved the emphasis from the cryptography to the statistics, and specifically to the two problems that survive federation: class imbalance and client heterogeneity. @wang2026ecsvtabnet replace the boosted ensemble with an attention-based tabular network under a vertical split, where the participating institutions hold different *features* for the same borrowers rather than different borrowers, and add an example-dependent cost-sensitive loss so the federated objective is denominated in money rather than in errors. @wang2026fedmoe keep a horizontal split and route each client to a subset of shared experts, which is a direct attack on the non-IID problem that makes a single federated scorecard fit every participant badly. Both are worth reading for their loss functions rather than their protocols. The cost construction underneath the first is separable from the federated wrapper and is developed on its own in @sec-ch15-ecs, where it turns out to be a statement about decision thresholds more than about training.</span>
 <span id="cb59-1590"><a href="#cb59-1590" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb59-1591"><a href="#cb59-1591" aria-hidden="true" tabindex="-1"></a><span class="fu">## Historical perspective and open questions</span></span>
+<span id="cb59-1591"><a href="#cb59-1591" aria-hidden="true" tabindex="-1"></a>---</span>
 <span id="cb59-1592"><a href="#cb59-1592" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb59-1593"><a href="#cb59-1593" aria-hidden="true" tabindex="-1"></a>Boosting has an unusual intellectual history. @kearns1996boosting asked whether weak learners could be combined into strong ones. @schapire1990strength answered yes, with a constructive algorithm that was impractical. @freund1997decision12 gave a practical algorithm, AdaBoost, that worked far better on real data than its theoretical guarantees predicted. @friedman2000additive reconstructed AdaBoost as stagewise additive modeling under exponential loss, which made it a member of the statistical estimator family and opened it to generalization. @friedman2001greedy gave that generalization. @chen2016xgboost gave it regularization and engineering. @ke2017lightgbm gave it scale. @prokhorenkova2018catboost gave it a clean story for categorical features.</span>
+<span id="cb59-1593"><a href="#cb59-1593" aria-hidden="true" tabindex="-1"></a><span class="fu">## Historical perspective and open questions</span></span>
 <span id="cb59-1594"><a href="#cb59-1594" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb59-1595"><a href="#cb59-1595" aria-hidden="true" tabindex="-1"></a>Two open questions remain. The first is interpolation: why does a boosted model that fits training data to zero loss still generalize. @wyner2017explaining argued that interpolating classifiers are self-averaging: when a model fits the training set exactly, adjacent training points act like a local average, and the boundary in feature space is determined by the majority vote of the local neighborhood. Their analysis is mostly empirical. A clean theoretical story is still missing. @mease2008evidence earlier challenged the statistical view of AdaBoost by showing that AdaBoost's test error continues to improve long after the training set is interpolated, contradicting the expected bias-variance trade-off.</span>
+<span id="cb59-1595"><a href="#cb59-1595" aria-hidden="true" tabindex="-1"></a>Boosting has an unusual intellectual history. @kearns1996boosting asked whether weak learners could be combined into strong ones. @schapire1990strength answered yes, with a constructive algorithm that was impractical. @freund1997decision12 gave a practical algorithm, AdaBoost, that worked far better on real data than its theoretical guarantees predicted. @friedman2000additive reconstructed AdaBoost as stagewise additive modeling under exponential loss, which made it a member of the statistical estimator family and opened it to generalization. @friedman2001greedy gave that generalization. @chen2016xgboost gave it regularization and engineering. @ke2017lightgbm gave it scale. @prokhorenkova2018catboost gave it a clean story for categorical features.</span>
 <span id="cb59-1596"><a href="#cb59-1596" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb59-1597"><a href="#cb59-1597" aria-hidden="true" tabindex="-1"></a>The second is the tabular-data versus deep-learning question. @shwartz2022tabular and @grinsztajn2022why show boosters win on medium-sized tabular data. Recent tabular transformers (FT-Transformer, TabPFN) close some of the gap, but require substantial compute and have calibration and explainability deficits. The practical expectation in credit for the next five years: boosters remain the default, deep tabular models become viable for specific sub-problems (text-derived features, transaction sequences), and a hybrid architecture where a booster consumes learned embeddings from a small neural head is what a new-build credit risk model in 2030 will look like.</span>
+<span id="cb59-1597"><a href="#cb59-1597" aria-hidden="true" tabindex="-1"></a>Two open questions remain. The first is interpolation: why does a boosted model that fits training data to zero loss still generalize. @wyner2017explaining argued that interpolating classifiers are self-averaging: when a model fits the training set exactly, adjacent training points act like a local average, and the boundary in feature space is determined by the majority vote of the local neighborhood. Their analysis is mostly empirical. A clean theoretical story is still missing. @mease2008evidence earlier challenged the statistical view of AdaBoost by showing that AdaBoost's test error continues to improve long after the training set is interpolated, contradicting the expected bias-variance trade-off.</span>
 <span id="cb59-1598"><a href="#cb59-1598" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb59-1599"><a href="#cb59-1599" aria-hidden="true" tabindex="-1"></a><span class="fu">### Ensemble diversity and the risk of correlated errors</span></span>
+<span id="cb59-1599"><a href="#cb59-1599" aria-hidden="true" tabindex="-1"></a>The second is the tabular-data versus deep-learning question. @shwartz2022tabular and @grinsztajn2022why show boosters win on medium-sized tabular data. Recent tabular transformers (FT-Transformer, TabPFN) close some of the gap, but require substantial compute and have calibration and explainability deficits. The practical expectation in credit for the next five years: boosters remain the default, deep tabular models become viable for specific sub-problems (text-derived features, transaction sequences), and a hybrid architecture where a booster consumes learned embeddings from a small neural head is what a new-build credit risk model in 2030 will look like.</span>
 <span id="cb59-1600"><a href="#cb59-1600" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb59-1601"><a href="#cb59-1601" aria-hidden="true" tabindex="-1"></a>A subtle risk in a boosted production stack. If the challenger booster uses the same features, the same training data, and the same preprocessing as the incumbent scorecard, the two models will make correlated errors. When the incumbent goes wrong on a cohort (macroeconomic shock, policy change, data drift), the challenger goes wrong on the same cohort. For model risk, the parallel-run provides little additional information. The fix is deliberate diversification: different feature subsets, different training windows, different loss functions (logistic versus focal loss), different monotonicity constraints. Use the Disagreement rate between the two models as a monitoring signal. When Disagreement rises above its historical range, one of the two is failing.</span>
+<span id="cb59-1601"><a href="#cb59-1601" aria-hidden="true" tabindex="-1"></a><span class="fu">### Ensemble diversity and the risk of correlated errors</span></span>
 <span id="cb59-1602"><a href="#cb59-1602" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb59-1603"><a href="#cb59-1603" aria-hidden="true" tabindex="-1"></a>---</span>
+<span id="cb59-1603"><a href="#cb59-1603" aria-hidden="true" tabindex="-1"></a>A subtle risk in a boosted production stack. If the challenger booster uses the same features, the same training data, and the same preprocessing as the incumbent scorecard, the two models will make correlated errors. When the incumbent goes wrong on a cohort (macroeconomic shock, policy change, data drift), the challenger goes wrong on the same cohort. For model risk, the parallel-run provides little additional information. The fix is deliberate diversification: different feature subsets, different training windows, different loss functions (logistic versus focal loss), different monotonicity constraints. Use the Disagreement rate between the two models as a monitoring signal. When Disagreement rises above its historical range, one of the two is failing.</span>
 <span id="cb59-1604"><a href="#cb59-1604" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb59-1605"><a href="#cb59-1605" aria-hidden="true" tabindex="-1"></a><span class="fu">## Full worked benchmark with monotonicity, calibration, and SHAP</span></span>
+<span id="cb59-1605"><a href="#cb59-1605" aria-hidden="true" tabindex="-1"></a>---</span>
 <span id="cb59-1606"><a href="#cb59-1606" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb59-1607"><a href="#cb59-1607" aria-hidden="true" tabindex="-1"></a>We conclude with one consolidated snippet that fits a LightGBM with monotone constraints on Taiwan, applies isotonic calibration on out-of-fold predictions via sklearn's CalibratedClassifierCV, and reports the full metric suite.</span>
+<span id="cb59-1607"><a href="#cb59-1607" aria-hidden="true" tabindex="-1"></a><span class="fu">## Full worked benchmark with monotonicity, calibration, and SHAP</span></span>
 <span id="cb59-1608"><a href="#cb59-1608" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb59-1611"><a href="#cb59-1611" aria-hidden="true" tabindex="-1"></a><span class="in">```{python}</span></span>
-<span id="cb59-1612"><a href="#cb59-1612" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sklearn.calibration <span class="im">import</span> CalibratedClassifierCV</span>
-<span id="cb59-1613"><a href="#cb59-1613" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb59-1614"><a href="#cb59-1614" aria-hidden="true" tabindex="-1"></a>pay_idx <span class="op">=</span> [col_order.index(c) <span class="cf">for</span> c <span class="kw">in</span> col_order <span class="cf">if</span> c.startswith(<span class="st">"PAY_"</span>) <span class="kw">and</span> <span class="kw">not</span> c.startswith(<span class="st">"PAY_AMT"</span>)]</span>
-<span id="cb59-1615"><a href="#cb59-1615" aria-hidden="true" tabindex="-1"></a>mono_full <span class="op">=</span> [<span class="dv">0</span>] <span class="op">*</span> <span class="bu">len</span>(col_order)</span>
-<span id="cb59-1616"><a href="#cb59-1616" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> i <span class="kw">in</span> pay_idx:</span>
-<span id="cb59-1617"><a href="#cb59-1617" aria-hidden="true" tabindex="-1"></a>    mono_full[i] <span class="op">=</span> <span class="dv">1</span></span>
-<span id="cb59-1618"><a href="#cb59-1618" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb59-1619"><a href="#cb59-1619" aria-hidden="true" tabindex="-1"></a>base <span class="op">=</span> lgb.LGBMClassifier(</span>
-<span id="cb59-1620"><a href="#cb59-1620" aria-hidden="true" tabindex="-1"></a>    n_estimators<span class="op">=</span><span class="dv">400</span>, num_leaves<span class="op">=</span><span class="dv">31</span>, learning_rate<span class="op">=</span><span class="fl">0.03</span>,</span>
-<span id="cb59-1621"><a href="#cb59-1621" aria-hidden="true" tabindex="-1"></a>    monotone_constraints<span class="op">=</span>mono_full, min_data_in_leaf<span class="op">=</span><span class="dv">200</span>,</span>
-<span id="cb59-1622"><a href="#cb59-1622" aria-hidden="true" tabindex="-1"></a>    random_state<span class="op">=</span><span class="dv">42</span>, verbose<span class="op">=-</span><span class="dv">1</span>,</span>
-<span id="cb59-1623"><a href="#cb59-1623" aria-hidden="true" tabindex="-1"></a>)</span>
-<span id="cb59-1624"><a href="#cb59-1624" aria-hidden="true" tabindex="-1"></a>cal <span class="op">=</span> CalibratedClassifierCV(base, method<span class="op">=</span><span class="st">"isotonic"</span>, cv<span class="op">=</span><span class="dv">3</span>)</span>
-<span id="cb59-1625"><a href="#cb59-1625" aria-hidden="true" tabindex="-1"></a>cal.fit(Xtr, ytr)</span>
-<span id="cb59-1626"><a href="#cb59-1626" aria-hidden="true" tabindex="-1"></a>p_cal <span class="op">=</span> cal.predict_proba(Xte)[:, <span class="dv">1</span>]</span>
-<span id="cb59-1627"><a href="#cb59-1627" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="ss">f"Monotone calibrated AUC: </span><span class="sc">{</span>roc_auc_score(yte, p_cal)<span class="sc">:.4f}</span><span class="ss">"</span>)</span>
-<span id="cb59-1628"><a href="#cb59-1628" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="ss">f"Monotone calibrated KS: </span><span class="sc">{</span>ks_statistic(yte, p_cal)<span class="sc">:.4f}</span><span class="ss">"</span>)</span>
-<span id="cb59-1629"><a href="#cb59-1629" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="ss">f"Monotone calibrated Brier: </span><span class="sc">{</span>brier_score_loss(yte, p_cal)<span class="sc">:.4f}</span><span class="ss">"</span>)</span>
-<span id="cb59-1630"><a href="#cb59-1630" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
-<span id="cb59-1631"><a href="#cb59-1631" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb59-1632"><a href="#cb59-1632" aria-hidden="true" tabindex="-1"></a>The resulting model:</span>
+<span id="cb59-1609"><a href="#cb59-1609" aria-hidden="true" tabindex="-1"></a>We conclude with one consolidated snippet that fits a LightGBM with monotone constraints on Taiwan, applies isotonic calibration on out-of-fold predictions via sklearn's CalibratedClassifierCV, and reports the full metric suite.</span>
+<span id="cb59-1610"><a href="#cb59-1610" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb59-1613"><a href="#cb59-1613" aria-hidden="true" tabindex="-1"></a><span class="in">```{python}</span></span>
+<span id="cb59-1614"><a href="#cb59-1614" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sklearn.calibration <span class="im">import</span> CalibratedClassifierCV</span>
+<span id="cb59-1615"><a href="#cb59-1615" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb59-1616"><a href="#cb59-1616" aria-hidden="true" tabindex="-1"></a>pay_idx <span class="op">=</span> [col_order.index(c) <span class="cf">for</span> c <span class="kw">in</span> col_order <span class="cf">if</span> c.startswith(<span class="st">"PAY_"</span>) <span class="kw">and</span> <span class="kw">not</span> c.startswith(<span class="st">"PAY_AMT"</span>)]</span>
+<span id="cb59-1617"><a href="#cb59-1617" aria-hidden="true" tabindex="-1"></a>mono_full <span class="op">=</span> [<span class="dv">0</span>] <span class="op">*</span> <span class="bu">len</span>(col_order)</span>
+<span id="cb59-1618"><a href="#cb59-1618" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> i <span class="kw">in</span> pay_idx:</span>
+<span id="cb59-1619"><a href="#cb59-1619" aria-hidden="true" tabindex="-1"></a>    mono_full[i] <span class="op">=</span> <span class="dv">1</span></span>
+<span id="cb59-1620"><a href="#cb59-1620" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb59-1621"><a href="#cb59-1621" aria-hidden="true" tabindex="-1"></a>base <span class="op">=</span> lgb.LGBMClassifier(</span>
+<span id="cb59-1622"><a href="#cb59-1622" aria-hidden="true" tabindex="-1"></a>    n_estimators<span class="op">=</span><span class="dv">400</span>, num_leaves<span class="op">=</span><span class="dv">31</span>, learning_rate<span class="op">=</span><span class="fl">0.03</span>,</span>
+<span id="cb59-1623"><a href="#cb59-1623" aria-hidden="true" tabindex="-1"></a>    monotone_constraints<span class="op">=</span>mono_full, min_data_in_leaf<span class="op">=</span><span class="dv">200</span>,</span>
+<span id="cb59-1624"><a href="#cb59-1624" aria-hidden="true" tabindex="-1"></a>    random_state<span class="op">=</span><span class="dv">42</span>, verbose<span class="op">=-</span><span class="dv">1</span>,</span>
+<span id="cb59-1625"><a href="#cb59-1625" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb59-1626"><a href="#cb59-1626" aria-hidden="true" tabindex="-1"></a>cal <span class="op">=</span> CalibratedClassifierCV(base, method<span class="op">=</span><span class="st">"isotonic"</span>, cv<span class="op">=</span><span class="dv">3</span>)</span>
+<span id="cb59-1627"><a href="#cb59-1627" aria-hidden="true" tabindex="-1"></a>cal.fit(Xtr, ytr)</span>
+<span id="cb59-1628"><a href="#cb59-1628" aria-hidden="true" tabindex="-1"></a>p_cal <span class="op">=</span> cal.predict_proba(Xte)[:, <span class="dv">1</span>]</span>
+<span id="cb59-1629"><a href="#cb59-1629" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="ss">f"Monotone calibrated AUC: </span><span class="sc">{</span>roc_auc_score(yte, p_cal)<span class="sc">:.4f}</span><span class="ss">"</span>)</span>
+<span id="cb59-1630"><a href="#cb59-1630" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="ss">f"Monotone calibrated KS: </span><span class="sc">{</span>ks_statistic(yte, p_cal)<span class="sc">:.4f}</span><span class="ss">"</span>)</span>
+<span id="cb59-1631"><a href="#cb59-1631" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="ss">f"Monotone calibrated Brier: </span><span class="sc">{</span>brier_score_loss(yte, p_cal)<span class="sc">:.4f}</span><span class="ss">"</span>)</span>
+<span id="cb59-1632"><a href="#cb59-1632" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
 <span id="cb59-1633"><a href="#cb59-1633" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb59-1634"><a href="#cb59-1634" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>respects monotonicity on all PAY_N features (IRB-compliant in direction),</span>
-<span id="cb59-1635"><a href="#cb59-1635" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>is calibrated to within a few percent across quantile bins (isotonic),</span>
-<span id="cb59-1636"><a href="#cb59-1636" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>has AUC within 0.003 of the unconstrained LightGBM (benchmarkable against the @sec-ch07 scorecard),</span>
-<span id="cb59-1637"><a href="#cb59-1637" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>exposes TreeSHAP for per-applicant reason codes.</span>
-<span id="cb59-1638"><a href="#cb59-1638" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb59-1639"><a href="#cb59-1639" aria-hidden="true" tabindex="-1"></a>This is the production-grade recipe. Every component was derived earlier in the chapter.</span>
+<span id="cb59-1634"><a href="#cb59-1634" aria-hidden="true" tabindex="-1"></a>The resulting model:</span>
+<span id="cb59-1635"><a href="#cb59-1635" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb59-1636"><a href="#cb59-1636" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>respects monotonicity on all PAY_N features (IRB-compliant in direction),</span>
+<span id="cb59-1637"><a href="#cb59-1637" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>is calibrated to within a few percent across quantile bins (isotonic),</span>
+<span id="cb59-1638"><a href="#cb59-1638" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>has AUC within 0.003 of the unconstrained LightGBM (benchmarkable against the @sec-ch07 scorecard),</span>
+<span id="cb59-1639"><a href="#cb59-1639" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>exposes TreeSHAP for per-applicant reason codes.</span>
 <span id="cb59-1640"><a href="#cb59-1640" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb59-1641"><a href="#cb59-1641" aria-hidden="true" tabindex="-1"></a>---</span>
+<span id="cb59-1641"><a href="#cb59-1641" aria-hidden="true" tabindex="-1"></a>This is the production-grade recipe. Every component was derived earlier in the chapter.</span>
 <span id="cb59-1642"><a href="#cb59-1642" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb59-1643"><a href="#cb59-1643" aria-hidden="true" tabindex="-1"></a><span class="fu">## Vietnam and emerging markets</span></span>
+<span id="cb59-1643"><a href="#cb59-1643" aria-hidden="true" tabindex="-1"></a>---</span>
 <span id="cb59-1644"><a href="#cb59-1644" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb59-1645"><a href="#cb59-1645" aria-hidden="true" tabindex="-1"></a><span class="fu">### Market context</span></span>
+<span id="cb59-1645"><a href="#cb59-1645" aria-hidden="true" tabindex="-1"></a><span class="fu">## Vietnam and emerging markets</span></span>
 <span id="cb59-1646"><a href="#cb59-1646" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb59-1647"><a href="#cb59-1647" aria-hidden="true" tabindex="-1"></a>Vietnam offers a clean test case for boosted ensembles in an emerging market. The Credit Information Center reports coverage of regulated bank borrowers but acknowledges gaps in consumer finance, peer-to-peer, and buy-now-pay-later exposures that the supervisor is still mapping <span class="co">[</span><span class="ot">@cic_vietnam2023</span><span class="co">]</span>. Findex 2021 estimated that a sizeable minority of Vietnamese adults still borrow outside the formal system <span class="co">[</span><span class="ot">@worldbank_findex2021</span><span class="co">]</span>. Under Circular 41/2016/TT-NHNN, banks compute capital charges using a Basel II standardized approach, and the path toward IRB is under development <span class="co">[</span><span class="ot">@sbv_circular41_2016</span><span class="co">]</span>. Circular 22/2023/TT-NHNN (29 Dec 2023) amends Circular 41/2016 on capital adequacy ratios and refines standardized risk-weights that bite directly on retail ensemble models <span class="co">[</span><span class="ot">@sbv_circular22_2023</span><span class="co">]</span>. Consumer finance companies additionally operate under Circular 43/2016/TT-NHNN on consumer lending by finance companies, which sets concentration limits and disclosure requirements. Electronic onboarding is authorized by Circular 16/2020/TT-NHNN <span class="co">[</span><span class="ot">@sbv_circular16_2020</span><span class="co">]</span>, and data use is now governed by Decree 13/2023/ND-CP <span class="co">[</span><span class="ot">@vn_decree13_2023</span><span class="co">]</span>. The SBV's fintech sandbox, formalized through Decree 94/2025/ND-CP, expects participants to document models, training data, and monitoring plans at a level that a supervisor can interrogate <span class="co">[</span><span class="ot">@vn_decree94_2025; @sbv2023vietnam</span><span class="co">]</span>. The IMF's 2024 Vietnam Article IV flagged thin data and rapid non-bank credit growth as systemic concerns, and BIS work on EMDE credit reached similar conclusions <span class="co">[</span><span class="ot">@imf2024vietnamart4; @bis_emde2023; @bis_credit_em2022</span><span class="co">]</span>. The Asian Development Bank's regional work places Vietnam among the fastest-digitizing retail-credit markets in Southeast Asia <span class="co">[</span><span class="ot">@adb2023digital</span><span class="co">]</span>.</span>
+<span id="cb59-1647"><a href="#cb59-1647" aria-hidden="true" tabindex="-1"></a><span class="fu">### Market context</span></span>
 <span id="cb59-1648"><a href="#cb59-1648" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb59-1649"><a href="#cb59-1649" aria-hidden="true" tabindex="-1"></a><span class="fu">### Application considerations</span></span>
+<span id="cb59-1649"><a href="#cb59-1649" aria-hidden="true" tabindex="-1"></a>Vietnam offers a clean test case for boosted ensembles in an emerging market. The Credit Information Center reports coverage of regulated bank borrowers but acknowledges gaps in consumer finance, peer-to-peer, and buy-now-pay-later exposures that the supervisor is still mapping <span class="co">[</span><span class="ot">@cic_vietnam2023</span><span class="co">]</span>. Findex 2021 estimated that a sizeable minority of Vietnamese adults still borrow outside the formal system <span class="co">[</span><span class="ot">@worldbank_findex2021</span><span class="co">]</span>. Under Circular 41/2016/TT-NHNN, banks compute capital charges using a Basel II standardized approach, and the path toward IRB is under development <span class="co">[</span><span class="ot">@sbv_circular41_2016</span><span class="co">]</span>. Circular 22/2023/TT-NHNN (29 Dec 2023) amends Circular 41/2016 on capital adequacy ratios and refines standardized risk-weights that bite directly on retail ensemble models <span class="co">[</span><span class="ot">@sbv_circular22_2023</span><span class="co">]</span>. Consumer finance companies additionally operate under Circular 43/2016/TT-NHNN on consumer lending by finance companies, which sets concentration limits and disclosure requirements. Electronic onboarding is authorized by Circular 16/2020/TT-NHNN <span class="co">[</span><span class="ot">@sbv_circular16_2020</span><span class="co">]</span>, and data use is now governed by Decree 13/2023/ND-CP <span class="co">[</span><span class="ot">@vn_decree13_2023</span><span class="co">]</span>. The SBV's fintech sandbox, formalized through Decree 94/2025/ND-CP, expects participants to document models, training data, and monitoring plans at a level that a supervisor can interrogate <span class="co">[</span><span class="ot">@vn_decree94_2025; @sbv2023vietnam</span><span class="co">]</span>. The IMF's 2024 Vietnam Article IV flagged thin data and rapid non-bank credit growth as systemic concerns, and BIS work on EMDE credit reached similar conclusions <span class="co">[</span><span class="ot">@imf2024vietnamart4; @bis_emde2023; @bis_credit_em2022</span><span class="co">]</span>. The Asian Development Bank's regional work places Vietnam among the fastest-digitizing retail-credit markets in Southeast Asia <span class="co">[</span><span class="ot">@adb2023digital</span><span class="co">]</span>.</span>
 <span id="cb59-1650"><a href="#cb59-1650" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb59-1651"><a href="#cb59-1651" aria-hidden="true" tabindex="-1"></a>Ensembles behave differently at Vietnamese sample sizes. Take the three failure modes in turn.</span>
+<span id="cb59-1651"><a href="#cb59-1651" aria-hidden="true" tabindex="-1"></a><span class="fu">### Application considerations</span></span>
 <span id="cb59-1652"><a href="#cb59-1652" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb59-1653"><a href="#cb59-1653" aria-hidden="true" tabindex="-1"></a>Small-N training sets. A 50,000 to 200,000 row application book with a 3 to 8 percent default rate contains between 1,500 and 16,000 positives. A random forest with 500 trees of depth 20 will memorize that minority class in training and collapse on out-of-time validation. LightGBM and XGBoost with <span class="in">`num_leaves`</span> in the 15 to 31 range, <span class="in">`min_data_in_leaf`</span> of 200 or more, learning rate 0.03 to 0.05, and 200 to 500 rounds (with early stopping) is a safer default. @tran2021machine reports that carefully tuned gradient boosting beats logistic regression by 2 to 5 AUC points on Vietnamese consumer portfolios, a real but not overwhelming lift.</span>
+<span id="cb59-1653"><a href="#cb59-1653" aria-hidden="true" tabindex="-1"></a>Ensembles behave differently at Vietnamese sample sizes. Take the three failure modes in turn.</span>
 <span id="cb59-1654"><a href="#cb59-1654" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb59-1655"><a href="#cb59-1655" aria-hidden="true" tabindex="-1"></a>Categorical handling on informal-sector features. Province, household-registration type, and employment class are high-cardinality (Vietnam's July 2025 administrative reorganization consolidated 63 provinces into 34 provincial-level units; any province-fixed-effect scheme must map pre-merger and post-merger codes; dozens of occupation codes). CatBoost's ordered target statistics are ideal here, because they avoid the target leakage that plain mean-encoding introduces on thin province-level buckets <span class="co">[</span><span class="ot">@prokhorenkova2018catboost</span><span class="co">]</span>. LightGBM's native categorical split is a reasonable alternative when CatBoost's training cost is prohibitive.</span>
+<span id="cb59-1655"><a href="#cb59-1655" aria-hidden="true" tabindex="-1"></a>Small-N training sets. A 50,000 to 200,000 row application book with a 3 to 8 percent default rate contains between 1,500 and 16,000 positives. A random forest with 500 trees of depth 20 will memorize that minority class in training and collapse on out-of-time validation. LightGBM and XGBoost with <span class="in">`num_leaves`</span> in the 15 to 31 range, <span class="in">`min_data_in_leaf`</span> of 200 or more, learning rate 0.03 to 0.05, and 200 to 500 rounds (with early stopping) is a safer default. @tran2021machine reports that carefully tuned gradient boosting beats logistic regression by 2 to 5 AUC points on Vietnamese consumer portfolios, a real but not overwhelming lift.</span>
 <span id="cb59-1656"><a href="#cb59-1656" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb59-1657"><a href="#cb59-1657" aria-hidden="true" tabindex="-1"></a>Monotonicity and IRB migration. Vietnamese banks preparing for the IRB transition under the SBV roadmap need PD models monotone in utilization, past-due counts, and delinquency age. Apply <span class="in">`monotone_constraints`</span> as early as candidate-model selection, not as a late patch. The AUC cost is typically 0.002 to 0.005, consistent with the benchmark reported for Taiwan in this chapter.</span>
+<span id="cb59-1657"><a href="#cb59-1657" aria-hidden="true" tabindex="-1"></a>Categorical handling on informal-sector features. Province, household-registration type, and employment class are high-cardinality (Vietnam's July 2025 administrative reorganization consolidated 63 provinces into 34 provincial-level units; any province-fixed-effect scheme must map pre-merger and post-merger codes; dozens of occupation codes). CatBoost's ordered target statistics are ideal here, because they avoid the target leakage that plain mean-encoding introduces on thin province-level buckets <span class="co">[</span><span class="ot">@prokhorenkova2018catboost</span><span class="co">]</span>. LightGBM's native categorical split is a reasonable alternative when CatBoost's training cost is prohibitive.</span>
 <span id="cb59-1658"><a href="#cb59-1658" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb59-1659"><a href="#cb59-1659" aria-hidden="true" tabindex="-1"></a>Stacking and meta-learning are sometimes pitched as the response to small-N. In practice, a stack of logistic scorecard plus LightGBM plus CatBoost tends to overfit the validation fold when the underlying samples are small and correlated. A single regularized booster with a monotone constraint and a post-hoc isotonic calibration is usually a better bet than a stack on Vietnamese retail data.</span>
+<span id="cb59-1659"><a href="#cb59-1659" aria-hidden="true" tabindex="-1"></a>Monotonicity and IRB migration. Vietnamese banks preparing for the IRB transition under the SBV roadmap need PD models monotone in utilization, past-due counts, and delinquency age. Apply <span class="in">`monotone_constraints`</span> as early as candidate-model selection, not as a late patch. The AUC cost is typically 0.002 to 0.005, consistent with the benchmark reported for Taiwan in this chapter.</span>
 <span id="cb59-1660"><a href="#cb59-1660" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb59-1661"><a href="#cb59-1661" aria-hidden="true" tabindex="-1"></a>A fourth consideration is alternative data. Mobile-channel features collected under Circular 16/2020/TT-NHNN (device fingerprint, session velocity, geolocation consistency) carry repayment signal in emerging-market settings <span class="co">[</span><span class="ot">@bjorkegren2020behavior</span><span class="co">]</span>, but they drift quickly and can leak identity information under Decree 13/2023/ND-CP if not hashed at ingestion <span class="co">[</span><span class="ot">@sbv_circular16_2020; @vn_decree13_2023</span><span class="co">]</span>. A booster that consumes these features needs a feature-level consent audit trail and a PSI monitor by channel, not just by province. A fifth consideration is out-of-time validation. Vietnamese retail books exhibit faster concept drift than typical OECD benchmarks, with product mix and channel share shifting year over year. A boosted model validated only on a random hold-out will overstate performance; a time-split validation with at least six months of out-of-time data is the defensible baseline, and the one that the SBV sandbox application is most likely to ask for <span class="co">[</span><span class="ot">@vn_decree94_2025</span><span class="co">]</span>.</span>
+<span id="cb59-1661"><a href="#cb59-1661" aria-hidden="true" tabindex="-1"></a>Stacking and meta-learning are sometimes pitched as the response to small-N. In practice, a stack of logistic scorecard plus LightGBM plus CatBoost tends to overfit the validation fold when the underlying samples are small and correlated. A single regularized booster with a monotone constraint and a post-hoc isotonic calibration is usually a better bet than a stack on Vietnamese retail data.</span>
 <span id="cb59-1662"><a href="#cb59-1662" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb59-1663"><a href="#cb59-1663" aria-hidden="true" tabindex="-1"></a><span class="fu">### Rationalization</span></span>
+<span id="cb59-1663"><a href="#cb59-1663" aria-hidden="true" tabindex="-1"></a>A fourth consideration is alternative data. Mobile-channel features collected under Circular 16/2020/TT-NHNN (device fingerprint, session velocity, geolocation consistency) carry repayment signal in emerging-market settings <span class="co">[</span><span class="ot">@bjorkegren2020behavior</span><span class="co">]</span>, but they drift quickly and can leak identity information under Decree 13/2023/ND-CP if not hashed at ingestion <span class="co">[</span><span class="ot">@sbv_circular16_2020; @vn_decree13_2023</span><span class="co">]</span>. A booster that consumes these features needs a feature-level consent audit trail and a PSI monitor by channel, not just by province. A fifth consideration is out-of-time validation. Vietnamese retail books exhibit faster concept drift than typical OECD benchmarks, with product mix and channel share shifting year over year. A boosted model validated only on a random hold-out will overstate performance; a time-split validation with at least six months of out-of-time data is the defensible baseline, and the one that the SBV sandbox application is most likely to ask for <span class="co">[</span><span class="ot">@vn_decree94_2025</span><span class="co">]</span>.</span>
 <span id="cb59-1664"><a href="#cb59-1664" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb59-1665"><a href="#cb59-1665" aria-hidden="true" tabindex="-1"></a>The choice between a boosted ensemble and a scorecard in Vietnam hinges on three specific questions. Can the vintage support a 500-tree model without out-of-time collapse. Can the SR 11-7-style validation team reproduce the training run with pinned versions. Can the reason codes generated from TreeSHAP be rendered into bilingual adverse-action notices that comply with Circular 43/2016/TT-NHNN on consumer lending by finance companies and Decree 13/2023/ND-CP. If all three answers are yes, a constrained booster is the right default. If any answer is uncertain, a logistic scorecard backed by a shadow booster is a safer path, with the booster promoted after six to twelve months of shadow performance data. This is the same effective-challenge discipline that the SBV sandbox framework now expects <span class="co">[</span><span class="ot">@vn_decree94_2025</span><span class="co">]</span>.</span>
+<span id="cb59-1665"><a href="#cb59-1665" aria-hidden="true" tabindex="-1"></a><span class="fu">### Rationalization</span></span>
 <span id="cb59-1666"><a href="#cb59-1666" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb59-1667"><a href="#cb59-1667" aria-hidden="true" tabindex="-1"></a><span class="fu">### Practical notes</span></span>
+<span id="cb59-1667"><a href="#cb59-1667" aria-hidden="true" tabindex="-1"></a>The choice between a boosted ensemble and a scorecard in Vietnam hinges on three specific questions. Can the vintage support a 500-tree model without out-of-time collapse. Can the SR 11-7-style validation team reproduce the training run with pinned versions. Can the reason codes generated from TreeSHAP be rendered into bilingual adverse-action notices that comply with Circular 43/2016/TT-NHNN on consumer lending by finance companies and Decree 13/2023/ND-CP. If all three answers are yes, a constrained booster is the right default. If any answer is uncertain, a logistic scorecard backed by a shadow booster is a safer path, with the booster promoted after six to twelve months of shadow performance data. This is the same effective-challenge discipline that the SBV sandbox framework now expects <span class="co">[</span><span class="ot">@vn_decree94_2025</span><span class="co">]</span>.</span>
 <span id="cb59-1668"><a href="#cb59-1668" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb59-1669"><a href="#cb59-1669" aria-hidden="true" tabindex="-1"></a>Operational defaults that have held up on Vietnamese consumer books. Use LightGBM or CatBoost with at most 500 rounds and a learning rate of 0.03 to 0.05. Set <span class="in">`min_data_in_leaf`</span> to at least 200 on books under 100,000 rows. Apply monotone constraints on utilization, past-due counts, and delinquency age. Calibrate with isotonic regression on a held-out fold. Store the TreeSHAP explainer next to the model artifact so the adverse-action service can run without re-training. Document training data provenance to the CIC pull date and to any alternative-data vendor, because Decree 13/2023/ND-CP treats alternative data differently from bureau data <span class="co">[</span><span class="ot">@vn_decree13_2023</span><span class="co">]</span>. Monitor population stability by province and by channel (mobile, branch, agent), because eKYC-originated cohorts drift faster than branch-originated cohorts <span class="co">[</span><span class="ot">@adb2023digital</span><span class="co">]</span>. Retrain quarterly in a normal cycle, faster when macroeconomic uncertainty rises. Finally, keep a bilingual model card, in Vietnamese and English, so the same artifact satisfies the SBV and an offshore parent's model-risk team.</span>
+<span id="cb59-1669"><a href="#cb59-1669" aria-hidden="true" tabindex="-1"></a><span class="fu">### Practical notes</span></span>
 <span id="cb59-1670"><a href="#cb59-1670" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb59-1671"><a href="#cb59-1671" aria-hidden="true" tabindex="-1"></a>---</span>
+<span id="cb59-1671"><a href="#cb59-1671" aria-hidden="true" tabindex="-1"></a>Operational defaults that have held up on Vietnamese consumer books. Use LightGBM or CatBoost with at most 500 rounds and a learning rate of 0.03 to 0.05. Set <span class="in">`min_data_in_leaf`</span> to at least 200 on books under 100,000 rows. Apply monotone constraints on utilization, past-due counts, and delinquency age. Calibrate with isotonic regression on a held-out fold. Store the TreeSHAP explainer next to the model artifact so the adverse-action service can run without re-training. Document training data provenance to the CIC pull date and to any alternative-data vendor, because Decree 13/2023/ND-CP treats alternative data differently from bureau data <span class="co">[</span><span class="ot">@vn_decree13_2023</span><span class="co">]</span>. Monitor population stability by province and by channel (mobile, branch, agent), because eKYC-originated cohorts drift faster than branch-originated cohorts <span class="co">[</span><span class="ot">@adb2023digital</span><span class="co">]</span>. Retrain quarterly in a normal cycle, faster when macroeconomic uncertainty rises. Finally, keep a bilingual model card, in Vietnamese and English, so the same artifact satisfies the SBV and an offshore parent's model-risk team.</span>
 <span id="cb59-1672"><a href="#cb59-1672" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb59-1673"><a href="#cb59-1673" aria-hidden="true" tabindex="-1"></a><span class="fu">## Takeaways</span></span>
+<span id="cb59-1673"><a href="#cb59-1673" aria-hidden="true" tabindex="-1"></a>---</span>
 <span id="cb59-1674"><a href="#cb59-1674" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb59-1675"><a href="#cb59-1675" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>Bagging cuts variance without changing bias. The floor is set by the correlation between base learners, which random forests reduce by sampling features at each split. The variance floor (@eq-bagvar) is the single equation to remember.</span>
-<span id="cb59-1676"><a href="#cb59-1676" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>Boosting cuts bias sequentially. @friedman2001greedy frames it as steepest descent in function space. @chen2016xgboost adds a second-order Taylor expansion, making leaf weights closed-form and splits regularized.</span>
-<span id="cb59-1677"><a href="#cb59-1677" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>Histogram binning (LightGBM, HistGradientBoostingClassifier) is how modern boosters scale to tens of millions of rows on a single machine. Ordered boosting (CatBoost) is how they handle high-cardinality categoricals without target leakage.</span>
-<span id="cb59-1678"><a href="#cb59-1678" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>In production credit, pair a boosted ensemble with monotonic constraints on regulated features, TreeSHAP for reason codes, calibration (isotonic or Platt), and MLflow plus ONNX for deployment. Early stopping is mandatory. Shrinkage is not optional.</span>
-<span id="cb59-1679"><a href="#cb59-1679" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>Regulatory sign-off requires reproducibility (fixed seeds, pinned versions, data fingerprints), monotonicity on IRB features, fairness auditing by subgroup, and a transparency package sufficient for EU AI Act Article 13. A boosted ensemble can satisfy all of these, but none of them come for free.</span>
-<span id="cb59-1680"><a href="#cb59-1680" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>The boosted ensemble is the right default for tabular credit risk. The choice among XGBoost, LightGBM, CatBoost, and HistGradientBoostingClassifier is a distant second-order decision driven by the categorical-feature profile of the data and the serving stack.</span>
-<span id="cb59-1681"><a href="#cb59-1681" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb59-1682"><a href="#cb59-1682" aria-hidden="true" tabindex="-1"></a>---</span>
+<span id="cb59-1675"><a href="#cb59-1675" aria-hidden="true" tabindex="-1"></a><span class="fu">## Takeaways</span></span>
+<span id="cb59-1676"><a href="#cb59-1676" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb59-1677"><a href="#cb59-1677" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>Bagging cuts variance without changing bias. The floor is set by the correlation between base learners, which random forests reduce by sampling features at each split. The variance floor (@eq-bagvar) is the single equation to remember.</span>
+<span id="cb59-1678"><a href="#cb59-1678" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>Boosting cuts bias sequentially. @friedman2001greedy frames it as steepest descent in function space. @chen2016xgboost adds a second-order Taylor expansion, making leaf weights closed-form and splits regularized.</span>
+<span id="cb59-1679"><a href="#cb59-1679" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>Histogram binning (LightGBM, HistGradientBoostingClassifier) is how modern boosters scale to tens of millions of rows on a single machine. Ordered boosting (CatBoost) is how they handle high-cardinality categoricals without target leakage.</span>
+<span id="cb59-1680"><a href="#cb59-1680" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>In production credit, pair a boosted ensemble with monotonic constraints on regulated features, TreeSHAP for reason codes, calibration (isotonic or Platt), and MLflow plus ONNX for deployment. Early stopping is mandatory. Shrinkage is not optional.</span>
+<span id="cb59-1681"><a href="#cb59-1681" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>Regulatory sign-off requires reproducibility (fixed seeds, pinned versions, data fingerprints), monotonicity on IRB features, fairness auditing by subgroup, and a transparency package sufficient for EU AI Act Article 13. A boosted ensemble can satisfy all of these, but none of them come for free.</span>
+<span id="cb59-1682"><a href="#cb59-1682" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>The boosted ensemble is the right default for tabular credit risk. The choice among XGBoost, LightGBM, CatBoost, and HistGradientBoostingClassifier is a distant second-order decision driven by the categorical-feature profile of the data and the serving stack.</span>
 <span id="cb59-1683"><a href="#cb59-1683" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb59-1684"><a href="#cb59-1684" aria-hidden="true" tabindex="-1"></a><span class="fu">## Further reading</span></span>
+<span id="cb59-1684"><a href="#cb59-1684" aria-hidden="true" tabindex="-1"></a>---</span>
 <span id="cb59-1685"><a href="#cb59-1685" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb59-1686"><a href="#cb59-1686" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>@breiman1996bagging12 for bagging. @breiman2001random for random forests. @biau2016random for the theoretical tour.</span>
-<span id="cb59-1687"><a href="#cb59-1687" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>@freund1997decision12 for AdaBoost. @schapire1990strength for the weak-to-strong result. @friedman2000additive for the statistical view.</span>
-<span id="cb59-1688"><a href="#cb59-1688" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>@friedman2001greedy is the origin paper for gradient boosting. @friedman2002stochastic for stochastic boosting. @mason1999boosting for the functional-gradient perspective in general loss settings. @buhlmann2007boosting for a textbook treatment. @zhang2005boosting for consistency and early stopping theory.</span>
-<span id="cb59-1689"><a href="#cb59-1689" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>@chen2016xgboost for XGBoost. @ke2017lightgbm for LightGBM. @prokhorenkova2018catboost for CatBoost.</span>
-<span id="cb59-1690"><a href="#cb59-1690" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>@wolpert1992stacked for stacking. @breiman1996stacked for stacked regressions.</span>
-<span id="cb59-1691"><a href="#cb59-1691" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>@lessmann2015benchmarking12 for the definitive credit-scoring benchmark. @grinsztajn2022why and @shwartz2022tabular for recent evidence on tabular deep learning versus boosting. @wyner2017explaining for why interpolating boosted and forest classifiers still generalize. @mease2008evidence for an early dissent from the statistical view.</span>
-<span id="cb59-1692"><a href="#cb59-1692" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>@scornet2015consistency for the asymptotic consistency of random forests under regularity assumptions.</span>
+<span id="cb59-1686"><a href="#cb59-1686" aria-hidden="true" tabindex="-1"></a><span class="fu">## Further reading</span></span>
+<span id="cb59-1687"><a href="#cb59-1687" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb59-1688"><a href="#cb59-1688" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>@breiman1996bagging12 for bagging. @breiman2001random for random forests. @biau2016random for the theoretical tour.</span>
+<span id="cb59-1689"><a href="#cb59-1689" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>@freund1997decision12 for AdaBoost. @schapire1990strength for the weak-to-strong result. @friedman2000additive for the statistical view.</span>
+<span id="cb59-1690"><a href="#cb59-1690" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>@friedman2001greedy is the origin paper for gradient boosting. @friedman2002stochastic for stochastic boosting. @mason1999boosting for the functional-gradient perspective in general loss settings. @buhlmann2007boosting for a textbook treatment. @zhang2005boosting for consistency and early stopping theory.</span>
+<span id="cb59-1691"><a href="#cb59-1691" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>@chen2016xgboost for XGBoost. @ke2017lightgbm for LightGBM. @prokhorenkova2018catboost for CatBoost.</span>
+<span id="cb59-1692"><a href="#cb59-1692" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>@wolpert1992stacked for stacking. @breiman1996stacked for stacked regressions.</span>
+<span id="cb59-1693"><a href="#cb59-1693" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>@lessmann2015benchmarking12 for the definitive credit-scoring benchmark. @grinsztajn2022why and @shwartz2022tabular for recent evidence on tabular deep learning versus boosting. @wyner2017explaining for why interpolating boosted and forest classifiers still generalize. @mease2008evidence for an early dissent from the statistical view.</span>
+<span id="cb59-1694"><a href="#cb59-1694" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>@scornet2015consistency for the asymptotic consistency of random forests under regularity assumptions.</span>
 </code><button title="Copy to Clipboard" class="code-copy-button" data-in-quarto-modal=""><i class="bi"></i></button></pre></div>
 </div></div></div></div></div>
 </div> <!-- /content -->
