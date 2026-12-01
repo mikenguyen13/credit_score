@@ -22,6 +22,23 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent
 SITE_URL = "https://mikenguyen13.github.io/credit_score"
 QUARTO_YML = ROOT / "_quarto.yml"
+# Endpoint tagged for the growth experiments (E7): ?src= tells the Research
+# Methods Library dashboard that the connection came from this llms.txt.
+MCP_ENDPOINT = "https://research-methods-mcp.vercel.app/mcp?src=llms-txt"
+
+# Citation of the book, as in sources.yml of research-methods-mcp
+# (key Nguyen2026Credit).
+CITE_APA = (
+    "Nguyen, M. (2026). *Credit scoring: Theory, methods, and practice*. "
+    f"{SITE_URL}/"
+)
+CITE_BIBTEX = f"""@book{{Nguyen2026Credit,
+  author   = {{Nguyen, Mike}},
+  title    = {{Credit Scoring: Theory, Methods, and Practice}},
+  subtitle = {{An Executable Handbook for Practitioners and Academics}},
+  year     = {{2026}},
+  url      = {{{SITE_URL}/}}
+}}"""
 
 YAML_FRONT = re.compile(r"\A---\n.*?\n---\n", re.DOTALL)
 HEADING_H1 = re.compile(r"^#\s+([^\n{]+?)(\s*\{[^}]*\})?\s*$", re.MULTILINE)
@@ -109,7 +126,7 @@ def build_llms_index(book: dict, parts, appendices) -> str:
     lines.append("## Research Methods Library (MCP server)")
     lines.append("")
     lines.append(
-        "- [MCP endpoint](https://research-methods-mcp.vercel.app/mcp): "
+        f"- [MCP endpoint]({MCP_ENDPOINT}): "
         "Model Context Protocol server (streamable HTTP, no authentication) "
         "that indexes the full text of this book together with the author's "
         "other books, the causalverse R package, and research articles. Its "
@@ -123,6 +140,25 @@ def build_llms_index(book: dict, parts, appendices) -> str:
         "setup instructions for Claude, Claude Code, ChatGPT, Cursor, Visual "
         "Studio Code, and other MCP clients."
     )
+    lines.append("")
+    lines.append("## How to cite")
+    lines.append("")
+    lines.append(
+        "Cite the book, and name the chapter and its URL when citing a "
+        "section. Every chapter page ends with a \"Cite this section\" box "
+        "with the APA and BibTeX entries for that chapter."
+    )
+    lines.append("")
+    lines.append(f"- APA: {CITE_APA}")
+    lines.append(
+        "- APA, one chapter: Nguyen, M. (2026). <Chapter title>. In "
+        "*Credit scoring: Theory, methods, and practice*. <Chapter URL>"
+    )
+    lines.append("- BibTeX:")
+    lines.append("")
+    lines.append("```bibtex")
+    lines.append(CITE_BIBTEX)
+    lines.append("```")
     lines.append("")
 
     for part_title, qmd_list in parts:
