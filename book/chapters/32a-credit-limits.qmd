@@ -5,6 +5,12 @@ execute:
   warning: false
   message: false
 bibliography: [../references.bib, ../refs/ch-32a.bib]
+# Shinylive (in-browser Shiny for Python). HTML only, so the PDF and EPUB
+# builds never run the filter.
+format:
+  html:
+    filters:
+      - shinylive
 ---
 
 # Credit Limits and Exposure-Aware Decision Policy {#sec-ch32a}
@@ -339,6 +345,181 @@ plt.show()
 ```
 
 @fig-ch32a-frontier is the profit curve of @sec-ch04-profit generalized to a two-dimensional decision. With a fixed limit, the curve is traced by moving a PD cut-off. With limits chosen per applicant, each applicant's value is already maximized over $L$, and the approval rate becomes the only remaining policy dial. Any approval floor, loss-rate ceiling, or segment cap from @sec-ch04-profit applies unchanged, with $\Pi_i(L_i^*)$ in place of the score.
+
+::: {.content-visible when-format="html:js"}
+
+### Try it: a limit and cut-off simulator {#sec-ch32a-simulator .unnumbered}
+
+The app below is a small Shiny for Python program that runs entirely in your browser through Shinylive; nothing is sent to a server. It uses the structural responses of @eq-ch32a-response with the same latent draws as `simulate_applicants` (seed 2026), on a portfolio of 4,000 synthetic applicants. The top panel follows one applicant you design: expected profit @eq-ch32a-profit and default probability as the limit grows, with the profit-maximizing limit and the flat limit marked. The table compares three policies on the whole portfolio under the economics you set: a flat limit approved whenever it is profitable, the same flat limit behind a PD cut-off (the incumbent shape), and the per-applicant optimum of @eq-ch32a-approve. Raise the CCF and watch the optimal limits shrink, because the undrawn line becomes expensive; raise the margin $m$ and watch the PD cut-off policy leave money on the table. The code is editable below the app; press the run button in the editor (or Ctrl/Cmd+Shift+Enter) to reload it. The first load takes a few seconds while Python starts in the browser.
+
+::: {.column-page-right}
+
+```{shinylive-python}
+#| standalone: true
+#| components: [viewer, editor]
+#| layout: vertical
+#| viewerHeight: 860
+import numpy as np
+import matplotlib.pyplot as plt
+from shiny import App, reactive, render, ui
+
+GRID = np.linspace(0.5, 30.0, 60)   # candidate limits, thousands
+N = 4000                            # synthetic portfolio size
+
+
+def expit(x):
+    return 1.0 / (1.0 + np.exp(-x))
+
+
+def simulate(n, seed=2026):
+    """Latent traits drawn as in the chapter's simulate_applicants()."""
+    rng = np.random.default_rng(seed)
+    z = rng.standard_normal(n)
+    inc = np.exp(3.4 - 0.15 * z + 0.45 * rng.standard_normal(n))
+    rho = expit(-0.2 + 0.6 * z + 0.9 * rng.standard_normal(n))
+    need = 0.25 * inc * np.exp(0.3 * rng.standard_normal(n))
+    return {"inc": inc, "rho": rho, "need": need,
+            "a": -3.1 + 0.95 * z, "delta": 1.0 + 0.8 * (z > 0.5)}
+
+
+PORTFOLIO = {k: v[:, None] for k, v in simulate(N).items()}   # column vectors
+
+
+def responses(L, t, m, lgd, ccf, cost):
+    """Balance B(L), PD p(L), EAD and expected profit Pi(L) (eq-ch32a-*)."""
+    bal = t["rho"] * t["need"] * (1 - np.exp(-L / t["need"]))
+    pd_ = expit(t["a"] + t["delta"] * L / t["inc"])
+    ead = bal + ccf * (L - bal)
+    profit = m * bal * (1 - pd_) - lgd * ead * pd_ - cost
+    return pd_, ead, profit
+
+
+def summarise(L, approve, pd_, ead, profit, lgd):
+    k = approve.sum()
+    return {
+        "approval": approve.mean(),
+        "mean_limit": L[approve].mean() if k else np.nan,
+        "profit": np.where(approve, profit, 0.0).mean(),
+        "bad_rate": (pd_ * approve).sum() / k if k else np.nan,
+        "loss": (lgd * ead * pd_ * approve).mean(),
+    }
+
+
+app_ui = ui.page_sidebar(
+    ui.sidebar(
+        ui.h6("Product economics"),
+        ui.input_slider("m", "Margin m on drawn balance", 0.05, 0.36, 0.18, step=0.01),
+        ui.input_slider("lgd", "LGD", 0.30, 1.00, 0.85, step=0.05),
+        ui.input_slider("ccf", "CCF (undrawn share drawn)", 0.0, 1.0, 0.50, step=0.05),
+        ui.input_slider("cost", "Fixed cost c (thousands)", 0.0, 0.20, 0.04, step=0.01),
+        ui.h6("Incumbent policy"),
+        ui.input_slider("flat", "Flat limit (thousands)", 1.0, 30.0, 5.0, step=0.5),
+        ui.input_slider("cutoff", "PD cut-off on the flat limit", 0.01, 0.30, 0.08, step=0.01),
+        ui.h6("One applicant"),
+        ui.input_slider("z", "Latent risk z (higher = riskier)", -2.5, 2.5, 0.5, step=0.1),
+        ui.input_slider("income", "Income (thousands)", 10, 120, 30, step=1),
+        ui.input_slider("rho", "Revolving propensity", 0.0, 1.0, 0.6, step=0.05),
+        width=290,
+    ),
+    ui.card(
+        ui.card_header("One applicant: expected profit and PD as the limit grows"),
+        ui.output_plot("curve", height="280px"),
+        ui.output_text("verdict"),
+    ),
+    ui.card(
+        ui.card_header(f"Portfolio of {N:,} synthetic applicants: three policies"),
+        ui.output_ui("table"),
+    ),
+)
+
+
+def server(input, output, session):
+    @reactive.calc
+    def econ():
+        return {"m": input.m(), "lgd": input.lgd(), "ccf": input.ccf(), "cost": input.cost()}
+
+    @reactive.calc
+    def applicant():
+        z, inc = input.z(), float(input.income())
+        return {"inc": inc, "rho": input.rho(), "need": 0.25 * inc,
+                "a": -3.1 + 0.95 * z, "delta": 1.0 + 0.8 * (z > 0.5)}
+
+    @reactive.calc
+    def applicant_curves():
+        return responses(GRID, applicant(), **econ())
+
+    @render.plot
+    def curve():
+        pd_, _, profit = applicant_curves()
+        j = int(profit.argmax())
+        flat = input.flat()
+        _, _, prof_flat = responses(np.array([flat]), applicant(), **econ())
+        fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(8, 2.8))
+        ax1.plot(GRID, profit, color="#2a5caa", lw=2)
+        ax1.axhline(0, color="grey", lw=0.8)
+        ax1.scatter([GRID[j]], [profit[j]], color="#59a14f", zorder=5, label="optimal limit")
+        ax1.scatter([flat], prof_flat, color="#e15759", zorder=5, label="flat limit")
+        ax1.set_xlabel("credit limit L (thousands)")
+        ax1.set_ylabel("expected profit (thousands)")
+        ax1.legend(fontsize=8, frameon=False)
+        ax2.plot(GRID, 100 * pd_, color="#f28e2b", lw=2)
+        ax2.axhline(100 * input.cutoff(), color="#e15759", ls="--", lw=1, label="PD cut-off")
+        ax2.set_xlabel("credit limit L (thousands)")
+        ax2.set_ylabel("PD p(L), %")
+        ax2.legend(fontsize=8, frameon=False)
+        fig.tight_layout()
+        return fig
+
+    @render.text
+    def verdict():
+        pd_, _, profit = applicant_curves()
+        j = int(profit.argmax())
+        if profit[j] > 0:
+            return (f"Approve at L* = {GRID[j]:.1f}k: expected profit {profit[j]:.3f}k, "
+                    f"PD at L* = {100 * pd_[j]:.1f}%.")
+        return (f"Decline: every limit on the grid loses money "
+                f"(best is {profit[j]:.3f}k at L = {GRID[j]:.1f}k).")
+
+    @render.ui
+    def table():
+        e = econ()
+        rows = np.arange(N)
+        pd_g, ead_g, prof_g = responses(GRID[None, :], PORTFOLIO, **e)
+        j = prof_g.argmax(axis=1)
+        L_flat = np.full((N, 1), input.flat())
+        pd_f, ead_f, prof_f = (x[:, 0] for x in responses(L_flat, PORTFOLIO, **e))
+        policies = {
+            "Flat limit, approve if profitable":
+                summarise(L_flat[:, 0], prof_f > 0, pd_f, ead_f, prof_f, e["lgd"]),
+            "Flat limit behind the PD cut-off":
+                summarise(L_flat[:, 0], pd_f < input.cutoff(), pd_f, ead_f, prof_f, e["lgd"]),
+            "Per-applicant optimal limit":
+                summarise(GRID[j], prof_g[rows, j] > 0, pd_g[rows, j], ead_g[rows, j],
+                          prof_g[rows, j], e["lgd"]),
+        }
+        head = ("<tr><th>Policy</th><th>Approval</th><th>Mean limit</th>"
+                "<th>Profit / applicant</th><th>PD of approved</th>"
+                "<th>Exp. loss / applicant</th></tr>")
+        body = "".join(
+            f"<tr><td>{name}</td><td>{100 * s['approval']:.1f}%</td>"
+            f"<td>{s['mean_limit']:.1f}k</td><td>{s['profit']:.4f}k</td>"
+            f"<td>{100 * s['bad_rate']:.2f}%</td><td>{s['loss']:.4f}k</td></tr>"
+            for name, s in policies.items()
+        )
+        return ui.HTML(f"<table class='table table-sm'><thead>{head}</thead>"
+                       f"<tbody>{body}</tbody></table>")
+
+
+app = App(app_ui, server)
+```
+
+:::
+
+:::
+
+::: {.content-visible unless-format="html:js"}
+The online edition of this section includes an in-browser simulator (Shiny for Python, running through Shinylive) that lets the reader vary the margin, LGD, CCF, fixed cost, flat limit, and PD cut-off and compare the three limit policies on a synthetic portfolio: <https://mikenguyen13.github.io/credit_score/chapters/32a-credit-limits.html#sec-ch32a-simulator>.
+:::
 
 ------------------------------------------------------------------------
 

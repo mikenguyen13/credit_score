@@ -1592,6 +1592,178 @@ plt.show()
 
 The sensitivity plot closes the loop with the earlier Elkan worked example: at $L/r = 5$ the three models agree on an accept rate near 70%; at $L/r = 20$ (a subprime-like product with 70% LGD and thin margin) the optimal book compresses to near 20%; at $L/r = 50$ all three models converge to "accept almost nobody", because the loss per bad so dominates the profit per good that only the deepest prime tail is worth booking. The slope of each curve is, to first order, the density of the score distribution at the moving Elkan cut-off: scores that are concentrated near the decision boundary are fragile to small changes in the severity ratio, which is itself an argument for reporting EMP rather than $\widehat\Pi$ at a single $(r, L)$ pair.
 
+::: {.content-visible when-format="html:js"}
+
+#### Interactive: move the cut-off yourself {#sec-ch04-cutoff-explorer .unnumbered}
+
+The explorer below runs in your browser on the same Taiwan hold-out fold and the same three scores used above (logistic, gradient boosting, and isotonic-calibrated boosting). The chunk that feeds it counts, for a grid of 401 PD cut-offs between 0 and 1, how many goods and how many bads each score would accept; everything else is recomputed live from those counts. Move the cut-off $t$ (accept when the PD is at most $t$) and the unit economics $(r, L)$ of @eq-profit-curve, and watch the approval rate, the bad rate among approved accounts, the confusion matrix, and the operating point on the ROC curve move together. The dashed line on the ROC panel is the iso-profit line through the current point, with slope $m = r\pi_0/(L\pi_1)$; the profit-maximizing cut-off is where that family of lines touches the curve.
+
+```{python}
+#| label: cutoff-explorer-data
+#| code-summary: "Show code (data for the interactive explorer)"
+grid_t = np.round(np.linspace(0.0, 1.0, 401), 4)
+y_arr = np.asarray(y_te).astype(int)
+frames = []
+for name, score in [("logistic", p_lr), ("boosting", p_gb),
+                    ("boosting + isotonic", p_iso)]:
+    s = np.asarray(score, dtype=float)
+    goods, bads = np.sort(s[y_arr == 0]), np.sort(s[y_arr == 1])
+    frames.append(pd.DataFrame({
+        "model": name,
+        "t": grid_t,
+        # accepted = PD <= t, counted by binary search on the sorted scores
+        "acc_good": np.searchsorted(goods, grid_t, side="right"),
+        "acc_bad": np.searchsorted(bads, grid_t, side="right"),
+    }))
+cutoff_grid = pd.concat(frames, ignore_index=True)
+ojs_define(cutoff_grid=cutoff_grid,
+           n_good=int((y_arr == 0).sum()), n_bad=int(y_arr.sum()))
+print(f"{len(cutoff_grid)} rows sent to the browser "
+      f"({len(grid_t)} cut-offs x 3 scores) instead of {len(y_arr):,} scored applicants")
+```
+
+```{ojs}
+//| echo: false
+cutoffRows = transpose(cutoff_grid)
+cutoffN = n_good + n_bad
+viewof cutoffModel = Inputs.radio(["logistic", "boosting", "boosting + isotonic"],
+  {label: "Score", value: "boosting"})
+viewof cutoffT = Inputs.range([0, 1],
+  {label: "PD cut-off t (accept if PD ≤ t)", step: 0.0025, value: 0.30})
+viewof cutoffR = Inputs.range([0.01, 1],
+  {label: "Profit per accepted good, r", step: 0.01, value: 0.20})
+viewof cutoffL = Inputs.range([0.1, 5],
+  {label: "Loss per accepted bad, L", step: 0.05, value: 1.0})
+```
+
+```{ojs}
+//| echo: false
+cutoffCurve = cutoffRows
+  .filter(d => d.model === cutoffModel)
+  .map(d => {
+    const acc = d.acc_good + d.acc_bad;
+    return {
+      t: d.t,
+      acc_good: d.acc_good,
+      acc_bad: d.acc_bad,
+      approval: acc / cutoffN,
+      badRate: acc > 0 ? d.acc_bad / acc : NaN,
+      profit: (cutoffR * d.acc_good - cutoffL * d.acc_bad) / cutoffN,
+      fpr: 1 - d.acc_good / n_good,   // goods rejected / all goods
+      tpr: 1 - d.acc_bad / n_bad      // bads rejected / all bads
+    };
+  })
+cutoffNow = cutoffCurve.reduce((a, b) =>
+  Math.abs(b.t - cutoffT) < Math.abs(a.t - cutoffT) ? b : a)
+cutoffBest = cutoffCurve.reduce((a, b) => (b.profit > a.profit ? b : a))
+cutoffElkan = cutoffR / (cutoffR + cutoffL)
+cutoffSlope = (cutoffR * n_good) / (cutoffL * n_bad)
+cutoffPct = (x, d = 1) => Number.isFinite(x) ? (100 * x).toFixed(d) + "%" : "n/a"
+cutoffFmt = (x) => x.toLocaleString("en-US")
+```
+
+```{ojs}
+//| echo: false
+html`<div class="cutoff-kpis">
+  <div class="cutoff-kpi"><span class="cutoff-kpi-label">Approval rate</span>
+    <span class="cutoff-kpi-value">${cutoffPct(cutoffNow.approval)}</span></div>
+  <div class="cutoff-kpi"><span class="cutoff-kpi-label">Bad rate among approved</span>
+    <span class="cutoff-kpi-value">${cutoffPct(cutoffNow.badRate, 2)}</span></div>
+  <div class="cutoff-kpi"><span class="cutoff-kpi-label">Expected profit per applicant</span>
+    <span class="cutoff-kpi-value">${cutoffNow.profit.toFixed(4)}</span></div>
+  <div class="cutoff-kpi"><span class="cutoff-kpi-label">Profit-max cut-off (empirical)</span>
+    <span class="cutoff-kpi-value">${cutoffBest.t.toFixed(3)}</span>
+    <span class="cutoff-kpi-note">profit ${cutoffBest.profit.toFixed(4)}, approves ${cutoffPct(cutoffBest.approval)}</span></div>
+  <div class="cutoff-kpi"><span class="cutoff-kpi-label">Elkan cut-off r/(r+L)</span>
+    <span class="cutoff-kpi-value">${cutoffElkan.toFixed(3)}</span></div>
+</div>
+<table class="table table-sm cutoff-confusion">
+  <caption>Confusion matrix at t = ${cutoffNow.t.toFixed(4)} (hold-out counts)</caption>
+  <thead><tr><th></th><th>Accepted (PD ≤ t)</th><th>Rejected (PD &gt; t)</th><th>Total</th></tr></thead>
+  <tbody>
+    <tr><th>Good (no default)</th><td>${cutoffFmt(cutoffNow.acc_good)}</td>
+      <td>${cutoffFmt(n_good - cutoffNow.acc_good)}</td><td>${cutoffFmt(n_good)}</td></tr>
+    <tr><th>Bad (default)</th><td>${cutoffFmt(cutoffNow.acc_bad)}</td>
+      <td>${cutoffFmt(n_bad - cutoffNow.acc_bad)}</td><td>${cutoffFmt(n_bad)}</td></tr>
+  </tbody>
+</table>`
+```
+
+```{ojs}
+//| echo: false
+cutoffPlotStyle = ({background: "transparent", color: "currentColor", fontSize: "12px", overflow: "visible"})
+cutoffPanelWidth = width >= 760 ? Math.floor((width - 24) / 2) : width
+cutoffProfitPlot = Plot.plot({
+  width: cutoffPanelWidth, height: 320, style: cutoffPlotStyle, marginLeft: 56,
+  x: {domain: [0, 1], label: "PD cut-off t"},
+  y: {label: "expected profit per applicant", grid: true},
+  marks: [
+    Plot.ruleY([0], {strokeOpacity: 0.5}),
+    Plot.line(cutoffCurve, {x: "t", y: "profit", stroke: "#5b9bd5", strokeWidth: 2}),
+    Plot.ruleX([cutoffElkan], {stroke: "#f28e2b", strokeDasharray: "4,3"}),
+    Plot.dot([cutoffBest], {x: "t", y: "profit", r: 5, fill: "#59a14f"}),
+    Plot.ruleX([cutoffNow.t], {stroke: "#e15759"}),
+    Plot.dot([cutoffNow], {x: "t", y: "profit", r: 6, fill: "#e15759"}),
+    Plot.text([cutoffElkan], {x: d => d, frameAnchor: "top", dy: 4, dx: 4, textAnchor: "start",
+      text: () => "Elkan", fill: "#f28e2b"})
+  ]
+})
+cutoffRocPlot = Plot.plot({
+  width: cutoffPanelWidth, height: 320, style: cutoffPlotStyle, marginLeft: 56,
+  x: {domain: [0, 1], label: "FPR = goods rejected / all goods"},
+  y: {domain: [0, 1], label: "TPR = bads rejected / all bads", grid: true},
+  marks: [
+    Plot.line([[0, 0], [1, 1]], {strokeOpacity: 0.4, strokeDasharray: "2,3"}),
+    Plot.line([...cutoffCurve].sort((a, b) => a.fpr - b.fpr || a.tpr - b.tpr),
+      {x: "fpr", y: "tpr", stroke: "#5b9bd5", strokeWidth: 2}),
+    Plot.line([0, 1].map(x => [x, cutoffNow.tpr + cutoffSlope * (x - cutoffNow.fpr)]),
+      {stroke: "#e15759", strokeDasharray: "5,4", clip: true}),
+    Plot.dot([cutoffBest], {x: "fpr", y: "tpr", r: 5, fill: "#59a14f"}),
+    Plot.dot([cutoffNow], {x: "fpr", y: "tpr", r: 6, fill: "#e15759"})
+  ]
+})
+html`<div class="cutoff-plots">${cutoffProfitPlot}${cutoffRocPlot}</div>
+<p class="cutoff-legend"><span style="color:#e15759">●</span> current cut-off &nbsp;
+<span style="color:#59a14f">●</span> empirical profit-max &nbsp;
+<span style="color:#f28e2b">┆</span> Elkan cut-off &nbsp;
+<span style="color:#e15759">╌</span> iso-profit line through the current point</p>`
+```
+
+Three things to try. First, with the boosting score and $(r, L) = (0.20, 1.0)$, slide $t$ between about 0.13 and 0.19: the approval rate moves by some fifteen points while the profit per applicant barely changes, so the empirical optimum on this grid sits a few points away from the exact one in the table above. The curve is flat at the top, which is why the empirical optimum should be bootstrapped and why the Elkan cut-off is a sensible policy anchor. Second, switch scores and compare the peaks: the logistic score's best profit is far below the boosted score's, and the isotonic score, a step function of its input, moves the confusion matrix in jumps rather than smoothly. Third, raise $L$ toward 5: the iso-profit slope $m$ falls, the tangency point moves up and to the right along the ROC curve (more goods and more bads rejected), and the approval rate collapses, which is @fig-profit-sensitivity read one point at a time.
+
+The same counts give the classic strategy table that credit committees read: one row per cut-off, with approval rate, bad rate among approved accounts, and profit at the default economics $(r, L) = (0.20, 1.0)$. The table is sortable and searchable; type `isotonic` in the search box to keep one score, or sort by profit.
+
+```{python}
+#| label: cutoff-strategy-table
+#| code-summary: "Show code (interactive strategy table)"
+from itables import init_notebook_mode, show
+
+init_notebook_mode(all_interactive=False, connected=True)
+
+r_tab, L_tab = 0.20, 1.0
+n_good, n_bad = int((y_arr == 0).sum()), int(y_arr.sum())
+strategy = cutoff_grid[np.isin(cutoff_grid["t"], np.round(np.arange(0.05, 0.951, 0.05), 4))].copy()
+accepted = strategy["acc_good"] + strategy["acc_bad"]
+strategy = pd.DataFrame({
+    "score": strategy["model"],
+    "PD cut-off": strategy["t"],
+    "approval %": (100 * accepted / (n_good + n_bad)).round(1),
+    "bad rate among approved %": (100 * strategy["acc_bad"] / accepted.where(accepted > 0)).round(2),
+    "goods rejected %": (100 * (1 - strategy["acc_good"] / n_good)).round(1),
+    "bads rejected %": (100 * (1 - strategy["acc_bad"] / n_bad)).round(1),
+    "profit per applicant": ((r_tab * strategy["acc_good"] - L_tab * strategy["acc_bad"])
+                             / (n_good + n_bad)).round(4),
+})
+show(strategy, classes="display compact", pageLength=10, lengthMenu=[10, 19, 57],
+     caption="Strategy table on the Taiwan hold-out fold, (r, L) = (0.20, 1.0)")
+```
+
+:::
+
+::: {.content-visible unless-format="html:js"}
+The online edition of this section includes an interactive cut-off explorer (approval rate, bad rate, profit, confusion matrix, and ROC operating point as the cut-off and the unit economics move) and a sortable strategy table: <https://mikenguyen13.github.io/credit_score/chapters/04-metrics.html#sec-ch04-cutoff-explorer>.
+:::
+
 ### Expected maximum profit (EMP) {#sec-ch04-emp}
 
 @verbraken2014novel argue that the profit curve depends on the arbitrary choice of $(r, L)$ and propose averaging the maximum profit over a prior on the uncertain parameter. In credit scoring, the uncertain parameter is usually the fractional loss $\lambda$, the share of outstanding principal lost in default, drawn from a Beta distribution calibrated to historical loss-given-default data. Formally,

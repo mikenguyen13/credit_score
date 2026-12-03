@@ -4,6 +4,16 @@ execute:
   eval: true
   warning: false
   message: false
+# In-browser Python (quarto-live). The filter and the OJS engine are switched
+# on for HTML only, so the PDF and EPUB builds never see them.
+format:
+  html:
+    filters:
+      - live
+    ojs-engine: true
+pyodide:
+  packages:
+    - scikit-learn
 ---
 
 # Logistic Regression and the Scorecard {#sec-ch07}
@@ -11,6 +21,8 @@ execute:
 ::: {.callout-note appearance="simple" icon="false"}
 **Scope: retail (with one corporate detour).** Primary applications are consumer credit scorecards on UCI German Credit and UCI Taiwan default. The Ohlson O-score section (@sec-ch07-ohlson) applies the same logit machinery to corporate bankruptcy and is flagged inline.
 :::
+
+{{< launch path="book/notebooks/07-logistic-scorecard" >}}
 
 ## Overview {.unnumbered}
 
@@ -649,6 +661,191 @@ For IRB portfolios, the score must be discretized into a master scale of rating 
 #### Negative points and policy overrides
 
 Some scorecards use a signed convention where "safer" applicants get higher scores. Others reverse it. The `reverse_scorecard=True` flag in `optbinning.Scorecard` picks the direction; once set, keep it fixed for the life of the scorecard, because monitoring dashboards and override rules depend on the sign. Policy overrides (e.g., "deny anyone with a recent bankruptcy regardless of points") sit outside the arithmetic, but live in the same deployment pipeline. Good practice is to encode every override in a rule table that is versioned alongside the scorecard artifact.
+
+::: {.content-visible when-format="html:js"}
+
+#### Try it: fit and scale a scorecard in your browser {#sec-ch07-live .unnumbered}
+
+The cell below runs Python in your browser (Pyodide), with no install and no server. It regenerates the 4,000-obligor portfolio from the walkthrough (@sec-ch07-walkthrough, same seed, so the same data), computes WoE per bin (@eq-woe-def), fits the logistic regression on the two WoE columns, and converts the coefficients into points per bin with @eq-factor, @eq-offset, and @eq-points-per-bin. Change `pdo`, `base_score`, or `base_odds` and press **Run Code**: the WoE values and the coefficients do not move, only the factor $B$, the offset $A$, and the points do. Doubling `pdo` doubles the spread of the points around the anchor, which is the "global affine shift" argument above made concrete. The first run takes a few seconds while Pyodide and scikit-learn load.
+
+```{pyodide}
+#| caption: Scorecard scaling (editable)
+import numpy as np
+import pandas as pd
+from sklearn.linear_model import LogisticRegression
+
+# Scaling constants: edit these and press "Run Code".
+pdo, base_score, base_odds = 20.0, 600.0, 50.0
+
+# The walkthrough portfolio (Step 1): same seed, same 4,000 obligors.
+rng = np.random.default_rng(7)
+n = 4000
+dti = np.clip(rng.gamma(shape=2.0, scale=0.18, size=n), 0.01, 1.2)
+emp = rng.choice(np.array(["salaried", "self_employed", "gig", "unemployed"]),
+                 size=n, p=[0.55, 0.25, 0.15, 0.05])
+emp_effect = pd.Series(emp).map({"salaried": -0.4, "self_employed": 0.0,
+                                 "gig": 0.6, "unemployed": 1.4}).to_numpy()
+y = (rng.uniform(size=n) < 1 / (1 + np.exp(-(-2.6 + 3.2 * dti + emp_effect)))).astype(int)
+
+# Bins (Step 2) and WoE = log(share of goods / share of bads) per bin (Steps 3-4).
+dti_labels = ["[0, 0.10)", "[0.10, 0.25)", "[0.25, 0.40)", "[0.40, 0.60)", "[0.60, inf)"]
+df = pd.DataFrame({
+    "DTI_bin": pd.cut(dti, [-np.inf, 0.10, 0.25, 0.40, 0.60, np.inf],
+                      labels=dti_labels, right=False).astype(str),
+    "employment": emp,
+    "default": y,
+})
+
+def woe(col):
+    t = df.groupby(col)["default"].agg(bads="sum", n="count")
+    goods = t["n"] - t["bads"]
+    g_share = np.clip(goods / goods.sum(), 1e-6, None)
+    b_share = np.clip(t["bads"] / t["bads"].sum(), 1e-6, None)
+    return np.log(g_share / b_share)
+
+woe_dti, woe_emp = woe("DTI_bin"), woe("employment")
+
+# Logistic regression of default on the two WoE columns (Steps 5-6).
+X = np.column_stack([df["DTI_bin"].map(woe_dti), df["employment"].map(woe_emp)])
+fit = LogisticRegression(penalty=None, max_iter=1000).fit(X, df["default"])
+beta0 = fit.intercept_[0]
+beta_dti, beta_emp = fit.coef_[0]
+
+# PDO scaling: B = pdo / log 2, A = base_score - B log(base_odds).
+factor = pdo / np.log(2)
+offset = base_score - factor * np.log(base_odds)
+share = (offset - factor * beta0) / 2      # intercept spread over p = 2 characteristics
+
+print(f"beta0 = {beta0:.4f}   beta_DTI = {beta_dti:.4f}   beta_emp = {beta_emp:.4f}")
+print(f"factor B = {factor:.4f}   offset A = {offset:.4f}")
+pd.DataFrame({
+    "WoE": pd.concat({"DTI": woe_dti, "employment": woe_emp}).round(4),
+    "points": pd.concat({"DTI": -factor * beta_dti * woe_dti + share,
+                         "employment": -factor * beta_emp * woe_emp + share}).round(1),
+})
+```
+
+With the default constants the coefficients and points match the static tables of Steps 6 and 7 up to rounding (the walkthrough fits by IRLS on WoE rounded to four decimals; here `scikit-learn` fits on the unrounded WoE). Two edits worth trying: set `pdo = 40` and check that every gap between two bins of the same characteristic doubles; then set `base_odds = 20` and check that every bin shifts by the same number of points, $B \log(50/20)/2$ per characteristic.
+
+#### Exercise: score one applicant {.unnumbered}
+
+Fill in the blanks to score an applicant with `DTI = 0.05` who is `salaried`. The fitted objects from the cell above (`beta0`, `beta_dti`, `beta_emp`, `woe_dti`, `woe_emp`, `factor`, `offset`) are already defined, with the default scaling `(600, 50, 20)`. Return the total score on the last line and press **Submit Answer**.
+
+```{pyodide}
+#| setup: true
+#| exercise: ex_ch07_score
+import numpy as np
+import pandas as pd
+from sklearn.linear_model import LogisticRegression
+
+rng = np.random.default_rng(7)
+n = 4000
+dti = np.clip(rng.gamma(shape=2.0, scale=0.18, size=n), 0.01, 1.2)
+emp = rng.choice(np.array(["salaried", "self_employed", "gig", "unemployed"]),
+                 size=n, p=[0.55, 0.25, 0.15, 0.05])
+emp_effect = pd.Series(emp).map({"salaried": -0.4, "self_employed": 0.0,
+                                 "gig": 0.6, "unemployed": 1.4}).to_numpy()
+y = (rng.uniform(size=n) < 1 / (1 + np.exp(-(-2.6 + 3.2 * dti + emp_effect)))).astype(int)
+dti_labels = ["[0, 0.10)", "[0.10, 0.25)", "[0.25, 0.40)", "[0.40, 0.60)", "[0.60, inf)"]
+df = pd.DataFrame({
+    "DTI_bin": pd.cut(dti, [-np.inf, 0.10, 0.25, 0.40, 0.60, np.inf],
+                      labels=dti_labels, right=False).astype(str),
+    "employment": emp,
+    "default": y,
+})
+
+def woe(col):
+    t = df.groupby(col)["default"].agg(bads="sum", n="count")
+    goods = t["n"] - t["bads"]
+    g_share = np.clip(goods / goods.sum(), 1e-6, None)
+    b_share = np.clip(t["bads"] / t["bads"].sum(), 1e-6, None)
+    return np.log(g_share / b_share)
+
+woe_dti, woe_emp = woe("DTI_bin"), woe("employment")
+X = np.column_stack([df["DTI_bin"].map(woe_dti), df["employment"].map(woe_emp)])
+fit = LogisticRegression(penalty=None, max_iter=1000).fit(X, df["default"])
+beta0 = fit.intercept_[0]
+beta_dti, beta_emp = fit.coef_[0]
+factor = 20.0 / np.log(2)
+offset = 600.0 - factor * np.log(50.0)
+```
+
+```{pyodide}
+#| exercise: ex_ch07_score
+#| caption: Exercise
+# Applicant: DTI = 0.05, employment = "salaried".
+eta = beta0 + beta_dti * ______ + beta_emp * ______
+score = ______
+score
+```
+
+```{pyodide}
+#| exercise: ex_ch07_score
+#| check: true
+# Recompute the reference answer from scratch (self-contained check).
+import numpy as np
+import pandas as pd
+from sklearn.linear_model import LogisticRegression
+_rng = np.random.default_rng(7)
+_dti = np.clip(_rng.gamma(shape=2.0, scale=0.18, size=4000), 0.01, 1.2)
+_emp = _rng.choice(np.array(["salaried", "self_employed", "gig", "unemployed"]),
+                   size=4000, p=[0.55, 0.25, 0.15, 0.05])
+_eff = pd.Series(_emp).map({"salaried": -0.4, "self_employed": 0.0,
+                            "gig": 0.6, "unemployed": 1.4}).to_numpy()
+_y = (_rng.uniform(size=4000) < 1 / (1 + np.exp(-(-2.6 + 3.2 * _dti + _eff)))).astype(int)
+_df = pd.DataFrame({"b": pd.cut(_dti, [-np.inf, 0.10, 0.25, 0.40, 0.60, np.inf], labels=["s", "b2", "b3", "b4", "b5"],
+                                right=False).astype(str), "e": _emp, "y": _y})
+_t1 = _df.groupby("b")["y"].agg(bads="sum", n="count")
+_t2 = _df.groupby("e")["y"].agg(bads="sum", n="count")
+_w1 = np.log(((_t1["n"] - _t1["bads"]) / (_t1["n"] - _t1["bads"]).sum()) / (_t1["bads"] / _t1["bads"].sum()))
+_w2 = np.log(((_t2["n"] - _t2["bads"]) / (_t2["n"] - _t2["bads"]).sum()) / (_t2["bads"] / _t2["bads"].sum()))
+_X = np.column_stack([_df["b"].map(_w1), _df["e"].map(_w2)])
+_fit = LogisticRegression(penalty=None, max_iter=1000).fit(_X, _df["y"])
+_eta = _fit.intercept_[0] + _fit.coef_[0][0] * _w1["s"] + _fit.coef_[0][1] * _w2["salaried"]
+_B = 20.0 / np.log(2)
+_A = 600.0 - _B * np.log(50.0)
+_target = _A - _B * _eta
+try:
+    _value = float(result)
+except Exception:
+    _value = None
+if _value is None:
+    feedback = {"correct": False, "message": "Return the total score, a single number, on the last line."}
+elif abs(_value - _target) < 0.5:
+    feedback = {"correct": True, "message": f"Correct: {_target:.1f} points, the highest score this two-characteristic card can give. It is still below the 600-point anchor, because 600 means good:bad odds of 50:1 and even this applicant's odds are only about {np.exp(-_eta):.0f}:1."}
+elif abs(_value - (_A + _B * _eta)) < 0.5:
+    feedback = {"correct": False, "message": "Sign flip. The score is affine in the log-odds of being good, which is minus eta."}
+else:
+    feedback = {"correct": False, "message": "Not yet. Check the two WoE look-ups and the scaling step."}
+feedback
+```
+
+::: {.hint exercise="ex_ch07_score"}
+::: {.callout-note collapse="false"}
+## Hint
+`woe_dti` and `woe_emp` are `pandas` Series indexed by bin label, so `woe_dti["[0, 0.10)"]` is the WoE of the safest DTI bin. For the score, combine @eq-score-linear with @eq-log-odds-good: the log-odds of being good is $\log o = -\eta$.
+:::
+:::
+
+::: {.solution exercise="ex_ch07_score"}
+::: {.callout-tip collapse="false"}
+## Solution
+```{pyodide}
+#| exercise: ex_ch07_score
+#| solution: true
+eta = beta0 + beta_dti * woe_dti["[0, 0.10)"] + beta_emp * woe_emp["salaried"]
+score = offset - factor * eta
+score
+```
+Summing the two per-bin points from the table above gives the same number, because the bin points were built so that their sum is $A - B\eta$.
+:::
+:::
+
+:::
+
+::: {.content-visible unless-format="html:js"}
+The online edition of this section includes an editable in-browser Python cell that refits this scorecard and rescales it under any `(base_score, base_odds, pdo)`, with a short exercise: <https://mikenguyen13.github.io/credit_score/chapters/07-logistic-scorecard.html#sec-ch07-live>.
+:::
 
 ## Regularization {#sec-ch07-regularization}
 
