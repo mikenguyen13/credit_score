@@ -137,8 +137,9 @@ def build_llms_index(book: dict, parts, appendices) -> str:
     )
     lines.append(
         "- [Research Methods Library](https://research-methods-mcp.vercel.app/): "
-        "setup instructions for Claude, Claude Code, ChatGPT, Cursor, Visual "
-        "Studio Code, and other MCP clients."
+        "setup instructions for Claude, ChatGPT, Gemini, Copilot, Cursor, "
+        "Visual Studio Code, Claude Code, Gemini CLI, Codex, and any other MCP "
+        "client."
     )
     lines.append("")
     lines.append("## How to cite")
