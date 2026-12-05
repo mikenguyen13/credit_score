@@ -1209,6 +1209,9 @@ A tree model deploys as a feature transformer followed by a `tree.predict_proba`
 
 ```{python}
 #| eval: false
+import tempfile
+from pathlib import Path
+TMP = Path(tempfile.gettempdir())
 
 # deployment sketch (not executed during rendering)
 from pathlib import Path
@@ -1218,11 +1221,11 @@ import joblib, skl2onnx, numpy as np
 from skl2onnx import convert_sklearn
 from skl2onnx.common.data_types import FloatTensorType
 
-joblib.dump(final_tree, '/tmp/german_tree.joblib')
+joblib.dump(final_tree, str(TMP / "german_tree.joblib"))
 
 initial = [('input', FloatTensorType([None, X_g_tr.shape[1]]))]
 onnx_model = convert_sklearn(final_tree, initial_types=initial)
-Path('/tmp/german_tree.onnx').write_bytes(onnx_model.SerializeToString())
+(TMP / "german_tree.onnx").write_bytes(onnx_model.SerializeToString())
 
 app = FastAPI()
 class AppReq(BaseModel):

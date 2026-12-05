@@ -2658,6 +2658,15 @@ The operational lesson is simple: use KS for storytelling about ranking, use Elk
 
 The sensitivity plot closes the loop with the earlier Elkan worked example: at $L/r = 5$ the three models agree on an accept rate near 70%; at $L/r = 20$ (a subprime-like product with 70% LGD and thin margin) the optimal book compresses to near 20%; at $L/r = 50$ all three models converge to "accept almost nobody", because the loss per bad so dominates the profit per good that only the deepest prime tail is worth booking. The slope of each curve is, to first order, the density of the score distribution at the moving Elkan cut-off: scores that are concentrated near the decision boundary are fragile to small changes in the severity ratio, which is itself an argument for reporting EMP rather than $\widehat\Pi$ at a single $(r, L)$ pair.
 
+#### Interactive: move the cut-off yourself 
+
+The explorer below runs in your browser on the same Taiwan hold-out fold and the same three scores used above (logistic, gradient boosting, and isotonic-calibrated boosting). The chunk that feeds it counts, for a grid of 401 PD cut-offs between 0 and 1, how many goods and how many bads each score would accept; everything else is recomputed live from those counts. Move the cut-off $t$ (accept when the PD is at most $t$) and the unit economics $(r, L)$ of @eq-profit-curve, and watch the approval rate, the bad rate among approved accounts, the confusion matrix, and the operating point on the ROC curve move together. The dashed line on the ROC panel is the iso-profit line through the current point, with slope $m = r\pi_0/(L\pi_1)$; the profit-maximizing cut-off is where that family of lines touches the curve.
+
+Three things to try. First, with the boosting score and $(r, L) = (0.20, 1.0)$, slide $t$ between about 0.13 and 0.19: the approval rate moves by some fifteen points while the profit per applicant barely changes, so the empirical optimum on this grid sits a few points away from the exact one in the table above. The curve is flat at the top, which is why the empirical optimum should be bootstrapped and why the Elkan cut-off is a sensible policy anchor. Second, switch scores and compare the peaks: the logistic score's best profit is far below the boosted score's, and the isotonic score, a step function of its input, moves the confusion matrix in jumps rather than smoothly. Third, raise $L$ toward 5: the iso-profit slope $m$ falls, the tangency point moves up and to the right along the ROC curve (more goods and more bads rejected), and the approval rate collapses, which is @fig-profit-sensitivity read one point at a time.
+
+The same counts give the classic strategy table that credit committees read: one row per cut-off, with approval rate, bad rate among approved accounts, and profit at the default economics $(r, L) = (0.20, 1.0)$. The table is sortable and searchable; type `isotonic` in the search box to keep one score, or sort by profit.
+
+The online edition of this section includes an interactive cut-off explorer (approval rate, bad rate, profit, confusion matrix, and ROC operating point as the cut-off and the unit economics move) and a sortable strategy table: <https://mikenguyen13.github.io/credit_score/chapters/04-metrics.html#sec-ch04-cutoff-explorer>.
 ### Expected maximum profit (EMP) 
 
 @verbraken2014novel argue that the profit curve depends on the arbitrary choice of $(r, L)$ and propose averaging the maximum profit over a prior on the uncertain parameter. In credit scoring, the uncertain parameter is usually the fractional loss $\lambda$, the share of outstanding principal lost in default, drawn from a Beta distribution calibrated to historical loss-given-default data. Formally,
@@ -4643,6 +4652,8 @@ Internal escalation. In a typical Vietnamese joint-stock bank, the Credit Risk C
 # Logistic Regression and the Scorecard 
 
 **Scope: retail (with one corporate detour).** Primary applications are consumer credit scorecards on UCI German Credit and UCI Taiwan default. The Ohlson O-score section (@sec-ch07-ohlson) applies the same logit machinery to corporate bankruptcy and is flagged inline.
+{{< launch path="book/notebooks/07-logistic-scorecard" >}}
+
 ## Overview {.unnumbered}
 
 Logistic regression is still the workhorse of retail credit risk. Every large bank, every bureau, every fintech with a prime book runs a logistic regression scorecard somewhere in its decision stack. Not because nothing better exists, but because nothing else clears the simultaneous bar of statistical rigor, regulatory transparency, and operational robustness. A well-built scorecard is auditable at the bin level, easy to monitor, cheap to score at ten thousand requests per second, and trivial to explain to an adverse-action letter recipient. That combination is rare.
@@ -4980,6 +4991,21 @@ For IRB portfolios, the score must be discretized into a master scale of rating 
 
 Some scorecards use a signed convention where "safer" applicants get higher scores. Others reverse it. The `reverse_scorecard=True` flag in `optbinning.Scorecard` picks the direction; once set, keep it fixed for the life of the scorecard, because monitoring dashboards and override rules depend on the sign. Policy overrides (e.g., "deny anyone with a recent bankruptcy regardless of points") sit outside the arithmetic, but live in the same deployment pipeline. Good practice is to encode every override in a rule table that is versioned alongside the scorecard artifact.
 
+#### Try it: fit and scale a scorecard in your browser 
+
+The cell below runs Python in your browser (Pyodide), with no install and no server. It regenerates the 4,000-obligor portfolio from the walkthrough (@sec-ch07-walkthrough, same seed, so the same data), computes WoE per bin (@eq-woe-def), fits the logistic regression on the two WoE columns, and converts the coefficients into points per bin with @eq-factor, @eq-offset, and @eq-points-per-bin. Change `pdo`, `base_score`, or `base_odds` and press **Run Code**: the WoE values and the coefficients do not move, only the factor $B$, the offset $A$, and the points do. Doubling `pdo` doubles the spread of the points around the anchor, which is the "global affine shift" argument above made concrete. The first run takes a few seconds while Pyodide and scikit-learn load.
+
+With the default constants the coefficients and points match the static tables of Steps 6 and 7 up to rounding (the walkthrough fits by IRLS on WoE rounded to four decimals; here `scikit-learn` fits on the unrounded WoE). Two edits worth trying: set `pdo = 40` and check that every gap between two bins of the same characteristic doubles; then set `base_odds = 20` and check that every bin shifts by the same number of points, $B \log(50/20)/2$ per characteristic.
+
+#### Exercise: score one applicant {.unnumbered}
+
+Fill in the blanks to score an applicant with `DTI = 0.05` who is `salaried`. The fitted objects from the cell above (`beta0`, `beta_dti`, `beta_emp`, `woe_dti`, `woe_emp`, `factor`, `offset`) are already defined, with the default scaling `(600, 50, 20)`. Return the total score on the last line and press **Submit Answer**.
+
+## Hint
+`woe_dti` and `woe_emp` are `pandas` Series indexed by bin label, so `woe_dti["[0, 0.10)"]` is the WoE of the safest DTI bin. For the score, combine @eq-score-linear with @eq-log-odds-good: the log-odds of being good is $\log o = -\eta$.
+## Solution
+Summing the two per-bin points from the table above gives the same number, because the bin points were built so that their sum is $A - B\eta$.
+The online edition of this section includes an editable in-browser Python cell that refits this scorecard and rescales it under any `(base_score, base_odds, pdo)`, with a short exercise: <https://mikenguyen13.github.io/credit_score/chapters/07-logistic-scorecard.html#sec-ch07-live>.
 ## Regularization 
 
 Regularization plugs into a single stage of the workflow: the *fit* box in @fig-ch07-pipeline. Bins, WoE values, points scaling, and downstream calibration are all unchanged by the choice of penalty. What the penalty controls is which $\beta$ vector IRLS converges to when the unpenalized objective is ill-conditioned, separated, or overfit to the training vintage.
@@ -12133,6 +12159,8 @@ Operational defaults for an SVM on Vietnamese retail data. Standardize every num
 # Neural Networks and Deep Learning 
 
 **Scope: both retail and corporate.** MLP, embedding-based, and tabular deep models. Worked examples are retail (UCI German, Taiwan); the chapter documents why deep nets typically lose to GBT on tabular credit data of either kind.
+{{< launch path="book/notebooks/14-neural-networks" >}}
+
 ## Overview {.unnumbered}
 
 Neural networks arrived in credit scoring before they were ready. Papers in the mid-1990s trained feedforward nets on UCI-sized tables, reported small AUC gains over logistic regression, and reviewers drew strong conclusions from thin benchmarks [@west2000neural; @atiya2001bankruptcy]. The large benchmarks of the 2010s put the discipline back on firmer ground. @lessmann2015benchmarking compared forty-one classifiers across eight credit datasets and placed single-hidden-layer neural nets in the middle of the pack, beaten by gradient boosting and heterogeneous ensembles but essentially tied with random forests on a rank-sum test. A decade later, @grinsztajn2022why formalized the folk wisdom: tree-based models still dominate on typical tabular data, and deep learning wins only when the structure of the input (sequence, image, graph, text) lines up with a deep inductive bias that trees cannot match.
@@ -22871,6 +22899,11 @@ The per-applicant optimum earns the most profit per applicant. It does so with a
 
 @fig-ch32a-frontier is the profit curve of @sec-ch04-profit generalized to a two-dimensional decision. With a fixed limit, the curve is traced by moving a PD cut-off. With limits chosen per applicant, each applicant's value is already maximized over $L$, and the approval rate becomes the only remaining policy dial. Any approval floor, loss-rate ceiling, or segment cap from @sec-ch04-profit applies unchanged, with $\Pi_i(L_i^*)$ in place of the score.
 
+### Try it: a limit and cut-off simulator 
+
+The app below is a small Shiny for Python program that runs entirely in your browser through Shinylive; nothing is sent to a server. It uses the structural responses of @eq-ch32a-response with the same latent draws as `simulate_applicants` (seed 2026), on a portfolio of 4,000 synthetic applicants. The top panel follows one applicant you design: expected profit @eq-ch32a-profit and default probability as the limit grows, with the profit-maximizing limit and the flat limit marked. The table compares three policies on the whole portfolio under the economics you set: a flat limit approved whenever it is profitable, the same flat limit behind a PD cut-off (the incumbent shape), and the per-applicant optimum of @eq-ch32a-approve. Raise the CCF and watch the optimal limits shrink, because the undrawn line becomes expensive; raise the margin $m$ and watch the PD cut-off policy leave money on the table. The code is editable below the app; press the run button in the editor (or Ctrl/Cmd+Shift+Enter) to reload it. The first load takes a few seconds while Python starts in the browser.
+
+The online edition of this section includes an in-browser simulator (Shiny for Python, running through Shinylive) that lets the reader vary the margin, LGD, CCF, fixed cost, flat limit, and PD cut-off and compare the three limit policies on a synthetic portfolio: <https://mikenguyen13.github.io/credit_score/chapters/32a-credit-limits.html#sec-ch32a-simulator>.
 ------------------------------------------------------------------------
 
 ## Where the response curves come from 
