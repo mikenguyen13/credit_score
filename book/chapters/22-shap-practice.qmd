@@ -495,6 +495,9 @@ The cross-library rank correlation on the top features is close to one, as expec
 SHAP exposes three plot families. The global bar plot ranks features by mean absolute attribution. The dependence plot relates a feature's value to its SHAP value, with color to expose interactions. The waterfall plot (the static analog of the JavaScript force plot) is the per-applicant view. We use matplotlib only, avoiding any JS widgets, so the output embeds cleanly in PDF and HTML.
 
 ```{python}
+import tempfile
+from pathlib import Path
+TMP = Path(tempfile.gettempdir())
 expl_xgb = shap.Explanation(
     values=shap_xgb,
     base_values=np.full(shap_xgb.shape[0], base_xgb),
@@ -503,15 +506,15 @@ expl_xgb = shap.Explanation(
 )
 fig, ax = plt.subplots(figsize=(6, 4))
 shap.plots.bar(expl_xgb, max_display=10, show=False)
-plt.tight_layout(); plt.savefig("/tmp/ch22_bar.png", dpi=110); plt.close()
-print("saved /tmp/ch22_bar.png")
+plt.tight_layout(); plt.savefig(str(TMP / "ch22_bar.png"), dpi=110); plt.close()
+print("saved ch22_bar.png")
 ```
 
 ```{python}
 fig, ax = plt.subplots(figsize=(6, 4))
 shap.plots.scatter(expl_xgb[:, "PAY_0"], color=expl_xgb[:, "LIMIT_BAL"], show=False)
-plt.tight_layout(); plt.savefig("/tmp/ch22_dep.png", dpi=110); plt.close()
-print("saved /tmp/ch22_dep.png")
+plt.tight_layout(); plt.savefig(str(TMP / "ch22_dep.png"), dpi=110); plt.close()
+print("saved ch22_dep.png")
 ```
 
 ```{python}
@@ -520,14 +523,14 @@ denied_idx = np.where(pred_class == 1)[0]
 focus = int(denied_idx[0])
 fig, ax = plt.subplots(figsize=(6, 4))
 shap.plots.waterfall(expl_xgb[focus], max_display=8, show=False)
-plt.tight_layout(); plt.savefig("/tmp/ch22_waterfall.png", dpi=110); plt.close()
+plt.tight_layout(); plt.savefig(str(TMP / "ch22_waterfall.png"), dpi=110); plt.close()
 print(f"denied applicant idx={focus}, p={xgb_mod.predict_proba(Xte_expl.iloc[[focus]])[0,1]:.3f}")
 ```
 
 The force plot idea (a compact horizontal bar showing push/pull forces per feature) is produced with matplotlib directly to avoid the `shap.plots.force` JS widget.
 
 ```{python}
-def force_plot_matplotlib(shap_row, feat_names, base, pred, top_k=8, path="/tmp/ch22_force.png"):
+def force_plot_matplotlib(shap_row, feat_names, base, pred, top_k=8, path=str(TMP / "ch22_force.png")):
     s = pd.Series(shap_row, index=feat_names)
     order = s.abs().sort_values(ascending=False).index[:top_k]
     s = s.loc[order]
@@ -542,7 +545,7 @@ def force_plot_matplotlib(shap_row, feat_names, base, pred, top_k=8, path="/tmp/
     plt.tight_layout(); plt.savefig(path, dpi=110); plt.close()
 
 force_plot_matplotlib(shap_xgb[focus], feat_tw, float(base_xgb), float(margin_xgb[focus]))
-print("saved /tmp/ch22_force.png")
+print("saved ch22_force.png")
 ```
 
 ## Complete SHAP plot catalog {#sec-ch22-plots}
@@ -556,8 +559,8 @@ The beeswarm plot is the population-level analog of the bar plot. It keeps one d
 ```{python}
 fig, ax = plt.subplots(figsize=(6.5, 4.5))
 shap.plots.beeswarm(expl_xgb, max_display=10, show=False)
-plt.tight_layout(); plt.savefig("/tmp/ch22_beeswarm.png", dpi=110); plt.close()
-print("saved /tmp/ch22_beeswarm.png")
+plt.tight_layout(); plt.savefig(str(TMP / "ch22_beeswarm.png"), dpi=110); plt.close()
+print("saved ch22_beeswarm.png")
 ```
 
 ### Summary bar with cohort split
@@ -574,8 +577,8 @@ df_cohort.loc[top8].plot.barh(figsize=(6, 4))
 plt.gca().invert_yaxis()
 plt.xlabel("mean |SHAP|")
 plt.title("Cohort-split bar plot (XGBoost, Taiwan)")
-plt.tight_layout(); plt.savefig("/tmp/ch22_bar_cohort.png", dpi=110); plt.close()
-print("saved /tmp/ch22_bar_cohort.png")
+plt.tight_layout(); plt.savefig(str(TMP / "ch22_bar_cohort.png"), dpi=110); plt.close()
+print("saved ch22_bar_cohort.png")
 ```
 
 ### Heatmap plot
@@ -585,8 +588,8 @@ The heatmap plot arranges applicants on the x-axis (sorted by model output) and 
 ```{python}
 fig, ax = plt.subplots(figsize=(7, 5))
 shap.plots.heatmap(expl_xgb[:200], max_display=10, show=False)
-plt.tight_layout(); plt.savefig("/tmp/ch22_heatmap.png", dpi=110); plt.close()
-print("saved /tmp/ch22_heatmap.png")
+plt.tight_layout(); plt.savefig(str(TMP / "ch22_heatmap.png"), dpi=110); plt.close()
+print("saved ch22_heatmap.png")
 ```
 
 ### Decision plot
@@ -603,8 +606,8 @@ shap.plots.decision(
     feature_names=feat_tw,
     show=False,
 )
-plt.tight_layout(); plt.savefig("/tmp/ch22_decision.png", dpi=110); plt.close()
-print("saved /tmp/ch22_decision.png")
+plt.tight_layout(); plt.savefig(str(TMP / "ch22_decision.png"), dpi=110); plt.close()
+print("saved ch22_decision.png")
 ```
 
 ### Dependence plot with interaction color
@@ -618,8 +621,8 @@ shap.plots.scatter(
     color=expl_xgb[:, "LIMIT_BAL"],
     show=False,
 )
-plt.tight_layout(); plt.savefig("/tmp/ch22_scatter_interaction.png", dpi=110); plt.close()
-print("saved /tmp/ch22_scatter_interaction.png")
+plt.tight_layout(); plt.savefig(str(TMP / "ch22_scatter_interaction.png"), dpi=110); plt.close()
+print("saved ch22_scatter_interaction.png")
 ```
 
 ### Interaction plot
@@ -644,8 +647,8 @@ ax.set_xlabel("PAY_0 (jittered)")
 ax.set_ylabel("LIMIT_BAL")
 ax.set_title("Interaction SHAP: PAY_0 x LIMIT_BAL")
 plt.colorbar(sc, ax=ax, label="interaction SHAP (log-odds)")
-plt.tight_layout(); plt.savefig("/tmp/ch22_interaction.png", dpi=110); plt.close()
-print("saved /tmp/ch22_interaction.png")
+plt.tight_layout(); plt.savefig(str(TMP / "ch22_interaction.png"), dpi=110); plt.close()
+print("saved ch22_interaction.png")
 ```
 
 ### Violin plot for a single feature
@@ -662,8 +665,8 @@ ax.set_xticklabels(top6, rotation=30, ha="right")
 ax.axhline(0, color="gray", lw=0.8)
 ax.set_ylabel("SHAP (log-odds)")
 ax.set_title("Per-feature SHAP distributions (top 6)")
-plt.tight_layout(); plt.savefig("/tmp/ch22_violin.png", dpi=110); plt.close()
-print("saved /tmp/ch22_violin.png")
+plt.tight_layout(); plt.savefig(str(TMP / "ch22_violin.png"), dpi=110); plt.close()
+print("saved ch22_violin.png")
 ```
 
 ### Per-applicant bar (local summary)
@@ -673,8 +676,8 @@ The per-applicant bar is `shap.plots.bar(expl_xgb[i])` and renders the same info
 ```{python}
 fig, ax = plt.subplots(figsize=(6, 4))
 shap.plots.bar(expl_xgb[focus], max_display=8, show=False)
-plt.tight_layout(); plt.savefig("/tmp/ch22_bar_local.png", dpi=110); plt.close()
-print("saved /tmp/ch22_bar_local.png")
+plt.tight_layout(); plt.savefig(str(TMP / "ch22_bar_local.png"), dpi=110); plt.close()
+print("saved ch22_bar_local.png")
 ```
 
 ### Partial dependence with SHAP overlay
@@ -702,8 +705,8 @@ shap.plots.partial_dependence(
     show=False,
     ax=ax,
 )
-plt.tight_layout(); plt.savefig("/tmp/ch22_pdp_shap.png", dpi=110); plt.close()
-print("saved /tmp/ch22_pdp_shap.png")
+plt.tight_layout(); plt.savefig(str(TMP / "ch22_pdp_shap.png"), dpi=110); plt.close()
+print("saved ch22_pdp_shap.png")
 ```
 
 ### ICE plot (individual conditional expectation)
@@ -728,8 +731,8 @@ ax.axhline(0, color="gray", lw=0.5)
 ax.set_xlabel("PAY_0 value"); ax.set_ylabel("model log-odds margin")
 ax.set_title("ICE curves and PDP overlay")
 ax.legend()
-plt.tight_layout(); plt.savefig("/tmp/ch22_ice.png", dpi=110); plt.close()
-print("saved /tmp/ch22_ice.png")
+plt.tight_layout(); plt.savefig(str(TMP / "ch22_ice.png"), dpi=110); plt.close()
+print("saved ch22_ice.png")
 ```
 
 ### Plot choice in the model card
